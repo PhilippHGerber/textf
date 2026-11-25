@@ -44,7 +44,7 @@ class TextfTokenizer {
     // Backtick runs and their closers, built on the first backtick: one pass
     // over the text, so every closer lookup afterwards is O(1).
     _CodeSpanIndex? codeSpans;
-    _CodeSpanIndex codeSpanIndex() => codeSpans ??= _indexCodeSpans(
+    _CodeSpanIndex indexedCodeSpans() => codeSpans ??= _indexCodeSpans(
       text,
       allowNewlineCrossing: allowNewlineCrossing,
       asLinkText: asLinkText,
@@ -344,7 +344,7 @@ class TextfTokenizer {
         // Code span (CommonMark §6.1): one atomic unit from the opening run to
         // the closing run of the same length. Its content is a single literal
         // TextToken, so no escape, marker, link or placeholder forms inside.
-        final _CodeSpanIndex index = codeSpanIndex();
+        final _CodeSpanIndex index = indexedCodeSpans();
         final int runEnd = index.runEnd(pos);
         final int? closer = index.closerFor(pos);
         if (closer == null) {
@@ -436,7 +436,7 @@ class TextfTokenizer {
           pos,
           tokens,
           allowNewlineCrossing: allowNewlineCrossing,
-          codeSpanIndex: codeSpanIndex,
+          indexedCodeSpans: indexedCodeSpans,
         );
         if (nextPos != null) {
           pos = nextPos;
@@ -654,19 +654,31 @@ class TextfTokenizer {
   bool _spansBlockConstruct(String text, int textStart, int textEnd, int length) {
     for (int pos = textStart; pos < textEnd; pos++) {
       final int c = text.codeUnitAt(pos);
-      if (!_isLineTerminator(c)) continue;
-      final bool crBeforeLf =
-          c == kCarriageReturn && pos + 1 < length && text.codeUnitAt(pos + 1) == kNewline;
-      if (!crBeforeLf && _startsBlockConstruct(text, pos + 1, length)) return true;
+      if (_isLineTerminator(c) && (_blockLineAfter(text, pos, length) ?? false)) return true;
     }
 
     return false;
   }
 
+  /// Whether the line after the line terminator at [pos] is an ATX heading or
+  /// a thematic break, or `null` when [pos] is the `\r` of a `\r\n` pair.
+  ///
+  /// A `\r\n` pair is one terminator, so callers handle it once, at its `\n`.
+  /// Shared by [_spansBlockConstruct] and [_indexCodeSpans].
+  bool? _blockLineAfter(String text, int pos, int length) {
+    if (text.codeUnitAt(pos) == kCarriageReturn &&
+        pos + 1 < length &&
+        text.codeUnitAt(pos + 1) == kNewline) {
+      return null;
+    }
+
+    return _startsBlockConstruct(text, pos + 1, length);
+  }
+
   /// Whether the line starting at [lineStart] is an ATX heading or a thematic
   /// break — a line-scoped block construct.
   ///
-  /// Used by [_spansBlockConstruct]. Bounded by the line's leading
+  /// Used by [_blockLineAfter]. Bounded by the line's leading
   /// indentation, `#` run, or thematic-break marker run (see
   /// [_tryThematicBreak]), which ends at the first other character.
   bool _startsBlockConstruct(String text, int lineStart, int length) {
@@ -698,7 +710,14 @@ class TextfTokenizer {
   /// unset (the editor) every line terminator is one, and otherwise (`Textf`)
   /// the start and end of every ATX-heading or thematic-break line are, as
   /// CommonMark parses blocks before inlines. Link text has no such lines (a
-  /// link containing one never forms), so [asLinkText] checks none.
+  /// link containing one never forms), so [asLinkText] checks none. Each
+  /// such boundary starts a new region, and a run closes only a run in its
+  /// own region.
+  ///
+  /// Link text is tokenized separately (the nested parse with [asLinkText]
+  /// set), so a link text containing a backtick builds its own index. Link
+  /// texts are disjoint substrings and their tokenizations are cached, so the
+  /// total work stays linear.
   _CodeSpanIndex _indexCodeSpans(
     String text, {
     required bool allowNewlineCrossing,
@@ -708,9 +727,9 @@ class TextfTokenizer {
     final bool checkBlockLines = allowNewlineCrossing && !asLinkText;
     final starts = <int>[];
     final ends = <int>[];
-    final segments = <int>[];
+    final regions = <int>[];
 
-    int segment = 0;
+    int region = 0;
     bool onBlockLine = checkBlockLines && _startsBlockConstruct(text, 0, length);
     int pos = 0;
     while (pos < length) {
@@ -722,33 +741,34 @@ class TextfTokenizer {
         }
         starts.add(start);
         ends.add(pos);
-        segments.add(segment);
+        regions.add(region);
         continue;
       }
       if (_isLineTerminator(c)) {
         if (!allowNewlineCrossing) {
-          segment++;
-        } else if (checkBlockLines &&
-            !(c == kCarriageReturn && pos + 1 < length && text.codeUnitAt(pos + 1) == kNewline)) {
-          // A `\r\n` pair is handled once, at its `\n`.
-          if (onBlockLine) segment++;
-          onBlockLine = _startsBlockConstruct(text, pos + 1, length);
-          if (onBlockLine) segment++;
+          region++;
+        } else if (checkBlockLines) {
+          final bool? nextOnBlockLine = _blockLineAfter(text, pos, length);
+          if (nextOnBlockLine != null) {
+            if (onBlockLine) region++;
+            onBlockLine = nextOnBlockLine;
+            if (onBlockLine) region++;
+          }
         }
       }
       pos++;
     }
 
     final int runCount = starts.length;
-    final closerSame = List<int>.filled(runCount, -1);
-    final closerShorter = List<int>.filled(runCount, -1);
+    final closerFromFirst = List<int>.filled(runCount, -1);
+    final closerFromSecond = List<int>.filled(runCount, -1);
     final nextRunOfLength = <int, int>{};
     for (int k = runCount - 1; k >= 0; k--) {
       final int runLength = ends[k] - starts[k];
       final int? same = nextRunOfLength[runLength];
-      if (same != null && segments[same] == segments[k]) closerSame[k] = same;
+      if (same != null && regions[same] == regions[k]) closerFromFirst[k] = same;
       final int? shorter = nextRunOfLength[runLength - 1];
-      if (shorter != null && segments[shorter] == segments[k]) closerShorter[k] = shorter;
+      if (shorter != null && regions[shorter] == regions[k]) closerFromSecond[k] = shorter;
       nextRunOfLength[runLength] = k;
     }
 
@@ -756,8 +776,8 @@ class TextfTokenizer {
       runAtStart: {for (int k = 0; k < runCount; k++) starts[k]: k},
       starts: starts,
       ends: ends,
-      closerSame: closerSame,
-      closerShorter: closerShorter,
+      closerFromFirst: closerFromFirst,
+      closerFromSecond: closerFromSecond,
     );
   }
 
@@ -951,7 +971,7 @@ class TextfTokenizer {
     int startPos,
     List<TextfToken> tokens, {
     required bool allowNewlineCrossing,
-    required _CodeSpanIndex Function() codeSpanIndex,
+    required _CodeSpanIndex Function() indexedCodeSpans,
   }) {
     int pos = startPos + 1; // Move past '['
 
@@ -988,7 +1008,7 @@ class TextfTokenizer {
       if (c == kBacktick) {
         // Code spans bind more tightly than link brackets (CommonMark §6.1):
         // skip a whole span, or a whole run that has no closer.
-        pos = codeSpanIndex().spanEnd(pos);
+        pos = indexedCodeSpans().spanEnd(pos);
         continue;
       } else if (c == kOpenBracket) {
         nestLevel++;
@@ -1173,8 +1193,8 @@ class _CodeSpanIndex {
     required this._runAtStart,
     required this._starts,
     required this._ends,
-    required this._closerSame,
-    required this._closerShorter,
+    required this._closerFromFirst,
+    required this._closerFromSecond,
   });
 
   /// Run index by the position of its first backtick.
@@ -1185,10 +1205,10 @@ class _CodeSpanIndex {
   final List<int> _ends;
 
   /// Index of the run closing a run entered at its first backtick, or -1.
-  final List<int> _closerSame;
+  final List<int> _closerFromFirst;
 
   /// Index of the run closing a run entered at its second backtick, or -1.
-  final List<int> _closerShorter;
+  final List<int> _closerFromSecond;
 
   /// The end of the backtick run that [pos] lies in.
   int runEnd(int pos) {
@@ -1209,9 +1229,9 @@ class _CodeSpanIndex {
   int? closerFor(int pos) {
     final int closer;
     if (_runAtStart[pos] case final int k) {
-      closer = _closerSame[k];
+      closer = _closerFromFirst[k];
     } else if (_runAtStart[pos - 1] case final int k) {
-      closer = _closerShorter[k];
+      closer = _closerFromSecond[k];
     } else {
       return null;
     }
