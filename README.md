@@ -353,7 +353,7 @@ Before building with this controller, be aware of the following constraints:
 
 - **Widget placeholders** (`{key}`) render as literal text — no widget substitution in editable fields
 - **Links** display the full `[text](url)` syntax while editing — styled, but not tappable
-- **Cross-line markers** never pair across newlines — a marker on line 1 cannot accidentally format content on line 2
+- **Cross-line markers and links** never span a newline — a marker on line 1 cannot accidentally format content on line 2
 
 ### Basic Usage
 
