@@ -2,6 +2,12 @@
 
 All notable changes to the `textf` package will be documented in this file.
 
+## Unreleased
+
+### Fixed
+
+* **Link text:** a link no longer contains another link, a heading or a rule, as in CommonMark. In `[foo [bar](/uri)](/uri)` only `bar` is a link, and `[# a](u)` keeps the literal text `# a`. (#17)
+
 ## 2.1.0
 
 ### Behavior change

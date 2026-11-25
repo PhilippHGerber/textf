@@ -13,9 +13,12 @@ class TextfTokenCache {
 
   static final TextfTokenizer _tokenizer = TextfTokenizer();
 
-  /// Single shared LRU cache keyed by (text, allowNewlineCrossing).
-  static final TextfCache<({String text, bool allowNewlineCrossing}), TokenCacheEntry> _cache =
-      TextfCache<({String text, bool allowNewlineCrossing}), TokenCacheEntry>(
+  /// Single shared LRU cache keyed by (text, allowNewlineCrossing, asLinkText).
+  ///
+  /// A string tokenizes differently as link text than at top level, so the
+  /// link-text mode is part of the key.
+  static final TextfCache<_CacheKey, TokenCacheEntry> _cache =
+      TextfCache<_CacheKey, TokenCacheEntry>(
         maxEntries: TextfLimits.maxCacheEntries,
         maxTotalChars: TextfLimits.maxCacheTotalCharacters,
         getCharCount: (key) => key.text.length,
@@ -25,34 +28,53 @@ class TextfTokenCache {
   ///
   /// Strings longer than [TextfLimits.maxCacheKeyLength] are parsed on-demand
   /// without caching to prevent memory bloat.
+  ///
+  /// With [asLinkText] set, [text] is tokenized as the text of a link: inline
+  /// content only, without headings, thematic breaks or links.
   static TokenCacheEntry getTokensAndPairs(
     String text, {
     bool allowNewlineCrossing = true,
+    bool asLinkText = false,
   }) {
     if (text.length > TextfLimits.maxCacheKeyLength) {
-      final tokens = _tokenizer.tokenize(text, allowNewlineCrossing: allowNewlineCrossing);
-      final validPairs = PairValidator.identifyPairs(
-        tokens,
+      return _tokenizeAndPair(
+        text,
         allowNewlineCrossing: allowNewlineCrossing,
+        asLinkText: asLinkText,
       );
-      return TokenCacheEntry(tokens, validPairs);
     }
 
-    final key = (text: text, allowNewlineCrossing: allowNewlineCrossing);
+    final key = (text: text, allowNewlineCrossing: allowNewlineCrossing, asLinkText: asLinkText);
     final cached = _cache.get(key);
     if (cached != null) {
       return cached;
     }
 
-    final tokens = _tokenizer.tokenize(text, allowNewlineCrossing: allowNewlineCrossing);
+    final entry = _tokenizeAndPair(
+      text,
+      allowNewlineCrossing: allowNewlineCrossing,
+      asLinkText: asLinkText,
+    );
+    _cache.set(key, entry);
+
+    return entry;
+  }
+
+  static TokenCacheEntry _tokenizeAndPair(
+    String text, {
+    required bool allowNewlineCrossing,
+    required bool asLinkText,
+  }) {
+    final tokens = _tokenizer.tokenize(
+      text,
+      allowNewlineCrossing: allowNewlineCrossing,
+      asLinkText: asLinkText,
+    );
     final validPairs = PairValidator.identifyPairs(
       tokens,
       allowNewlineCrossing: allowNewlineCrossing,
     );
-    final entry = TokenCacheEntry(tokens, validPairs);
-    _cache.set(key, entry);
-
-    return entry;
+    return TokenCacheEntry(tokens, validPairs);
   }
 
   /// Clears the shared token cache.
@@ -63,6 +85,8 @@ class TextfTokenCache {
   /// Number of entries currently in the cache (useful for testing).
   static int get cacheLength => _cache.length;
 }
+
+typedef _CacheKey = ({String text, bool allowNewlineCrossing, bool asLinkText});
 
 /// Cached result of tokenization and pair resolution.
 class TokenCacheEntry {

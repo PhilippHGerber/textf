@@ -90,14 +90,16 @@ class TextfParser {
 }
 
 /// Parses [text] with the empty-text and plain-text fast paths in front of a
-/// parse run. Shared by the top-level parse and the nested parse of a link's text.
+/// parse run. Shared by the top-level parse and the nested parse of a link's text,
+/// which sets [asLinkText] so the text is parsed as inline content only.
 List<InlineSpan> _parseWithFastPaths(
   String text,
   TextStyle baseStyle,
   TextfStyleResolver resolver,
   TextfPalette palette,
-  Map<String, InlineSpan>? placeholders,
-) {
+  Map<String, InlineSpan>? placeholders, {
+  bool asLinkText = false,
+}) {
   // Fast path for empty text
   if (text.isEmpty) {
     return <InlineSpan>[];
@@ -111,7 +113,7 @@ List<InlineSpan> _parseWithFastPaths(
   }
 
   return _ParseRun(
-    cacheEntry: TextfTokenCache.getTokensAndPairs(text),
+    cacheEntry: TextfTokenCache.getTokensAndPairs(text, asLinkText: asLinkText),
     baseStyle: baseStyle,
     resolver: resolver,
     palette: palette,
@@ -348,7 +350,10 @@ class _ParseRun with HeadingRegion {
 
     // One cache entry decides between plain text and child spans, and supplies the
     // tokens for stripping escapes. The nested parse run hits the same entry.
-    final List<TextfToken> labelTokens = TextfTokenCache.getTokensAndPairs(rawLinkText).tokens;
+    final List<TextfToken> labelTokens = TextfTokenCache.getTokensAndPairs(
+      rawLinkText,
+      asLinkText: true,
+    ).tokens;
     // Escapes carry no formatting of their own, so they alone don't need child spans.
     final bool needsChildSpans = labelTokens.any(
       (token) => token is! TextToken && token is! EscapeMarkerToken,
@@ -361,7 +366,14 @@ class _ParseRun with HeadingRegion {
           // A nested parse run reuses this run's resolver, palette and placeholders,
           // so link text needs no second `TextfOptions` lookup and its colors derive
           // from the effective root style, not from the link color.
-          ? _parseWithFastPaths(rawLinkText, linkConfig.style, _resolver, palette, _placeholders)
+          ? _parseWithFastPaths(
+              rawLinkText,
+              linkConfig.style,
+              _resolver,
+              palette,
+              _placeholders,
+              asLinkText: true,
+            )
           : const <InlineSpan>[],
       initialPlainText: needsChildSpans ? null : _plainLabel(rawLinkText, labelTokens),
       normalStyle: linkConfig.style,

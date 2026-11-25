@@ -1,7 +1,7 @@
 import '../models/textf_token.dart';
 import '../parsing/components/link_validator.dart';
-import '../parsing/textf_parser.dart';
 import 'constants.dart';
+import 'textf_token_cache.dart';
 
 /// Utility functions for text formatting operations.
 class FormattingUtils {
@@ -72,11 +72,15 @@ class FormattingUtils {
   /// (e.g., `{icon}`) are left untouched.
   ///
   /// Uses the shared LRU cache so repeated calls do not trigger expensive re-tokenization.
-  static String stripFormatting(String text) {
+  static String stripFormatting(String text) => _strip(text, asLinkText: false);
+
+  /// Strips [text], tokenized as link text (inline content only) when
+  /// [asLinkText] is set.
+  static String _strip(String text, {required bool asLinkText}) {
     if (!hasFormatting(text)) return text;
 
     // Fetch tokens and pairing results from the shared LRU parser cache.
-    final cacheResult = TextfParser.getCachedTokensAndPairs(text);
+    final cacheResult = TextfTokenCache.getTokensAndPairs(text, asLinkText: asLinkText);
     final tokens = cacheResult.tokens;
     final validPairs = cacheResult.validPairs;
 
@@ -102,7 +106,7 @@ class FormattingUtils {
         final parsedLink = LinkValidator.validate(tokens, i);
         if (parsedLink != null) {
           // Extract the link text and recursively strip any nested formatting
-          buffer.write(stripFormatting(parsedLink.displayText));
+          buffer.write(_strip(parsedLink.displayText, asLinkText: true));
           i += kLinkTokenCount; // Skip the entire link token structure
         } else {
           // Broken link syntax, write literal bracket

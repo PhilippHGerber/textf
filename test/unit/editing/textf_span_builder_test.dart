@@ -497,9 +497,10 @@ void main() {
         expectLinkStyledLiterals('[---](u)', [1, 2, 3]);
       });
 
-      test('nested link syntax in link text is link-styled text', () {
-        // [foo [bar](/uri)](/uri): the inner `[`, `](`, `)` sit at 5, 9-10, 15.
-        expectLinkStyledLiterals('[foo [bar](/uri)](/uri)', [5, 9, 10, 15]);
+      test('link syntax that forms no link in link text is link-styled text', () {
+        // [foo [bar](/uri](/u): the inner URL never closes, so the inner `[` and
+        // `](` at 5 and 9-10 are link text (a link that closed would win instead).
+        expectLinkStyledLiterals('[foo [bar](/uri](/u)', [5, 9, 10]);
       });
 
       test('paired markers and escapes stay dimmed; text, unpaired markers and '

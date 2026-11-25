@@ -21,7 +21,15 @@ class TextfTokenizer {
   /// - Regular text
   ///
   /// Escaped characters (preceded by \) are treated as literal text.
-  List<TextfToken> tokenize(String text, {bool allowNewlineCrossing = true}) {
+  ///
+  /// With [asLinkText] set, [text] is tokenized as the text of a link, which is
+  /// inline content only (CommonMark §6.3): ATX headings, thematic breaks and
+  /// links are not recognized, so their characters stay plain text.
+  List<TextfToken> tokenize(
+    String text, {
+    bool allowNewlineCrossing = true,
+    bool asLinkText = false,
+  }) {
     final tokens = <TextfToken>[];
     int pos = 0;
     int textStart = 0;
@@ -147,7 +155,8 @@ class TextfTokenizer {
       // O(N)). Escapes are handled natively: a `\` before the run is emitted as
       // an EscapeMarkerToken above, breaking the line-start run so `\---` is
       // literal text.
-      if (currentChar == kDash || currentChar == kAsterisk || currentChar == kUnderscore) {
+      if (!asLinkText &&
+          (currentChar == kDash || currentChar == kAsterisk || currentChar == kUnderscore)) {
         final match = _tryThematicBreak(text, pos, length);
         if (match != null) {
           // Flush pending text up to the line start; the token then owns the
@@ -376,7 +385,7 @@ class TextfTokenizer {
         } else {
           pos++;
         }
-      } else if (currentChar == kOpenBracket) {
+      } else if (currentChar == kOpenBracket && !asLinkText) {
         // Check for link start [text](url)
         addTextToken(textStart, pos);
         final int? nextPos = _tryParseLink(
@@ -407,7 +416,7 @@ class TextfTokenizer {
           pos++;
           textStart = pos;
         }
-      } else if (currentChar == kHash) {
+      } else if (currentChar == kHash && !asLinkText) {
         // ATX heading: up to 3 leading spaces (CommonMark's up-to-three-space
         // indentation rule) are allowed before the `#` run; 4+ disqualifies.
         // Separator is a space or a tab. Line start (before the indentation) is
@@ -427,64 +436,39 @@ class TextfTokenizer {
             (checkPos < 0 ||
                 text.codeUnitAt(checkPos) == kNewline ||
                 text.codeUnitAt(checkPos) == kCarriageReturn);
-        if (atLineStart) {
-          // Count the `#` run, capped at kMaxHeadingLevel + 1: once count
-          // exceeds the max level the heading is already invalid, so there's
-          // no need to keep scanning an arbitrarily long run (e.g. a user
-          // holding the `#` key). `afterRun`/`hasSeparator` below are only
-          // read when `validLevel` is true, so the cap never affects them.
-          int count = 1;
-          while (count <= kMaxHeadingLevel &&
-              pos + count < length &&
-              text.codeUnitAt(pos + count) == kHash) {
-            count++;
-          }
+        final opening = atLineStart ? _atxOpening(text, pos, length) : null;
+        if (opening != null) {
+          final (:count, :hasSeparator) = opening;
           final int afterRun = pos + count;
-          final bool validLevel = count <= kMaxHeadingLevel;
-          final bool hasSeparator =
-              afterRun < length &&
-              (text.codeUnitAt(afterRun) == kSpace || text.codeUnitAt(afterRun) == kTab);
-          // End of line (or EOF) right after the opening run is also a valid
-          // separator: it makes the heading empty rather than disqualifying it.
-          final bool atLineEnd =
-              afterRun >= length ||
-              text.codeUnitAt(afterRun) == kNewline ||
-              text.codeUnitAt(afterRun) == kCarriageReturn;
-
-          if (validLevel && (hasSeparator || atLineEnd)) {
-            final int headingStart = pos - indent;
-            addTextToken(textStart, headingStart);
-            // Skip the single separator character only when one is actually
-            // present; at line end there is nothing to skip. Any further
-            // leading spaces/tabs fold into the consumed opening region
-            // (leading content trim, `spec.txt:1174`); the scan naturally stops
-            // at the first non-blank, at a line terminator, or at EOF.
-            int contentStart = hasSeparator ? afterRun + 1 : afterRun;
-            while (contentStart < length &&
-                (text.codeUnitAt(contentStart) == kSpace ||
-                    text.codeUnitAt(contentStart) == kTab)) {
-              contentStart++;
-            }
-            tokens.add(
-              HeadingToken(
-                level: count,
-                position: headingStart,
-                contentStart: contentStart,
-                // contentEnd / lineEndPosition are back-patched at the line
-                // terminator (or EOF); seed with the EOF value.
-                contentEnd: length,
-                lineEndPosition: length,
-              ),
-            );
-            pendingHeadingIndex = tokens.length - 1;
-            pos = contentStart;
-            textStart = pos;
-          } else {
-            // Not a heading: let the `#` run accumulate into the pending text
-            // via the shared end-of-iteration path (no ad-hoc swallow).
-            pos++;
+          final int headingStart = pos - indent;
+          addTextToken(textStart, headingStart);
+          // Skip the single separator character only when one is actually
+          // present; at line end there is nothing to skip. Any further
+          // leading spaces/tabs fold into the consumed opening region
+          // (leading content trim, `spec.txt:1174`); the scan naturally stops
+          // at the first non-blank, at a line terminator, or at EOF.
+          int contentStart = hasSeparator ? afterRun + 1 : afterRun;
+          while (contentStart < length &&
+              (text.codeUnitAt(contentStart) == kSpace || text.codeUnitAt(contentStart) == kTab)) {
+            contentStart++;
           }
+          tokens.add(
+            HeadingToken(
+              level: count,
+              position: headingStart,
+              contentStart: contentStart,
+              // contentEnd / lineEndPosition are back-patched at the line
+              // terminator (or EOF); seed with the EOF value.
+              contentEnd: length,
+              lineEndPosition: length,
+            ),
+          );
+          pendingHeadingIndex = tokens.length - 1;
+          pos = contentStart;
+          textStart = pos;
         } else {
+          // Not a heading: let the `#` run accumulate into the pending text
+          // via the shared end-of-iteration path (no ad-hoc swallow).
           pos++;
         }
       } else if (currentChar == kNewline) {
@@ -586,6 +570,80 @@ class TextfTokenizer {
     // Consume the whole line: leading indentation through the terminator.
     return (start: pos - indent, end: scan);
   }
+
+  /// Recognizes an ATX heading's opening `#` run starting at [pos], without
+  /// checking the line start or indentation before it.
+  ///
+  /// The run must be 1–[kMaxHeadingLevel] `#` long and be followed by a space,
+  /// a tab, a line terminator or EOF. Returns the run length and whether a
+  /// space/tab separator follows, or `null` when the run opens no heading.
+  /// The scan is capped at [kMaxHeadingLevel] + 1 characters, so a long `#`
+  /// run (a user holding the key) costs constant work.
+  ({int count, bool hasSeparator})? _atxOpening(String text, int pos, int length) {
+    int count = 1;
+    while (count <= kMaxHeadingLevel &&
+        pos + count < length &&
+        text.codeUnitAt(pos + count) == kHash) {
+      count++;
+    }
+    if (count > kMaxHeadingLevel) return null;
+
+    final int afterRun = pos + count;
+    if (afterRun >= length) return (count: count, hasSeparator: false);
+    final int next = text.codeUnitAt(afterRun);
+    if (_isSpaceOrTab(next)) return (count: count, hasSeparator: true);
+    // End of line right after the opening run makes the heading empty rather
+    // than disqualifying it.
+    if (next == kNewline || next == kCarriageReturn) return (count: count, hasSeparator: false);
+
+    return null;
+  }
+
+  /// Whether a line that starts inside link text `[textStart, textEnd)` is an
+  /// ATX heading or a thematic break.
+  ///
+  /// CommonMark parses blocks before inlines, so such a line ends the
+  /// paragraph and no link forms. A `\r\n` pair is checked once, at its `\n`.
+  /// Runs only after a bracket scan has found `](` and walks only the range
+  /// that scan just walked, so it at most doubles the scan's cost and never
+  /// changes its growth. Kept out of the bracket scan, whose hot loop it would
+  /// slow down.
+  bool _spansBlockConstruct(String text, int textStart, int textEnd, int length) {
+    for (int pos = textStart; pos < textEnd; pos++) {
+      final int c = text.codeUnitAt(pos);
+      if (!_isLineTerminator(c)) continue;
+      final bool crBeforeLf =
+          c == kCarriageReturn && pos + 1 < length && text.codeUnitAt(pos + 1) == kNewline;
+      if (!crBeforeLf && _startsBlockConstruct(text, pos + 1, length)) return true;
+    }
+
+    return false;
+  }
+
+  /// Whether the line starting at [lineStart] is an ATX heading or a thematic
+  /// break — a line-scoped block construct.
+  ///
+  /// Used by [_spansBlockConstruct]. Bounded by the line's leading
+  /// indentation, `#` run, or thematic-break marker run (see
+  /// [_tryThematicBreak]), which ends at the first other character.
+  bool _startsBlockConstruct(String text, int lineStart, int length) {
+    int pos = lineStart;
+    while (pos < length && pos - lineStart <= kMaxHeadingIndent && text.codeUnitAt(pos) == kSpace) {
+      pos++;
+    }
+    if (pos >= length || pos - lineStart > kMaxHeadingIndent) return false;
+
+    final int c = text.codeUnitAt(pos);
+    if (c == kHash) return _atxOpening(text, pos, length) != null;
+    if (c == kDash || c == kAsterisk || c == kUnderscore) {
+      return _tryThematicBreak(text, pos, length) != null;
+    }
+
+    return false;
+  }
+
+  /// Whether [codeUnit] is `\n` or `\r`.
+  bool _isLineTerminator(int codeUnit) => codeUnit == kNewline || codeUnit == kCarriageReturn;
 
   /// Whether [codeUnit] is a space or a tab — the two ATX inline blanks.
   bool _isSpaceOrTab(int codeUnit) => codeUnit == kSpace || codeUnit == kTab;
@@ -782,26 +840,35 @@ class TextfTokenizer {
     int nestLevel = 0;
     int linkTextEnd = -1;
 
+    // Links cannot contain links; the innermost one wins (CommonMark §6.3).
+    // An inner link is a nested `]` directly followed by a `(` whose matching
+    // `)` also lies in the link text. Tracking the paren depth, plus the depth
+    // at which the latest such URL opened, finds that within this same scan, so
+    // the check adds no work beyond the bracket scan itself. One depth suffices:
+    // the depth cannot drop below it without closing that URL, so a later URL
+    // always opens deeper.
+    int parenDepth = 0;
+    int innerUrlDepth = 0; // 0: no inner URL is open.
+    int afterNestedClose = -1; // Index right after the last nested `]`.
+    bool hasLineTerminator = false;
+
     while (pos < length) {
       // Inner loop for link text
       final int c = text.codeUnitAt(pos);
 
-      // Check for newline crossing if not allowed
-      if (!allowNewlineCrossing && (c == kNewline || c == kCarriageReturn)) {
-        return null; // Not part of a complete single-line [text](link)
-      }
-
-      // Handle escape sequences
-      if (c == kEscape && pos + 1 < length) {
-        pos += 2;
+      // Fast path: letters, digits, spaces and most punctuation are none of
+      // the characters handled below (`\n`, `\r`, `(`, `)`, `[`, `\`, `]`).
+      if (c > kCloseBracket || (c > kCloseParen && c < kOpenBracket) || c == kSpace) {
+        pos++;
         continue;
       }
-      // Track nested brackets
+
       if (c == kOpenBracket) {
         nestLevel++;
       } else if (c == kCloseBracket) {
         if (nestLevel > 0) {
           nestLevel--;
+          afterNestedClose = pos + 1;
         } else {
           // This is the closing bracket for our link text
           linkTextEnd = pos;
@@ -812,11 +879,35 @@ class TextfTokenizer {
             return null; // Not part of a complete [text](link)
           }
         }
+      } else if (c == kOpenParen) {
+        parenDepth++;
+        if (pos == afterNestedClose) innerUrlDepth = parenDepth;
+      } else if (c == kCloseParen) {
+        if (parenDepth > 0) {
+          if (parenDepth == innerUrlDepth) {
+            return null; // The link text contains a link: the outer `[` is plain text.
+          }
+          parenDepth--;
+        }
+      } else if (c == kEscape) {
+        // Skip the escaped character. A line terminator is never escaped, so
+        // the line after `\` is still checked for a block construct.
+        if (pos + 1 < length && !_isLineTerminator(text.codeUnitAt(pos + 1))) pos++;
+      } else if (_isLineTerminator(c)) {
+        // Check for newline crossing if not allowed
+        if (!allowNewlineCrossing) {
+          return null; // Not part of a complete single-line [text](link)
+        }
+        hasLineTerminator = true;
       }
       pos++;
     }
 
     if (linkTextEnd == -1 || pos + 1 >= length || text.codeUnitAt(pos + 1) != kOpenParen) {
+      return null;
+    }
+
+    if (hasLineTerminator && _spansBlockConstruct(text, linkTextStart, linkTextEnd, length)) {
       return null;
     }
 
@@ -834,7 +925,8 @@ class TextfTokenizer {
         return null;
       }
 
-      if (c == kEscape && pos + 1 < length) {
+      // As in the link text, a line terminator is never escaped.
+      if (c == kEscape && pos + 1 < length && !_isLineTerminator(text.codeUnitAt(pos + 1))) {
         pos += 2;
         continue;
       }
