@@ -3,8 +3,12 @@ import '../../models/textf_token.dart';
 
 /// Identifies and validates matching pairs of formatting markers in a token list.
 ///
-/// Runs two passes internally: code-boundary crossing removal, then LIFO
-/// nesting validation. Callers only see the final validated map.
+/// Runs two passes internally: per-type pairing, then LIFO nesting
+/// validation. Callers only see the final validated map.
+///
+/// Code spans need no pass of their own: the tokenizer emits each as an
+/// opener, one literal content token and a closer, so no other pair can sit
+/// inside one or cross it.
 class PairValidator {
   static const int _maxDepth = TextfLimits.maxNestingDepth;
 
@@ -25,7 +29,6 @@ class PairValidator {
     final Map<int, int> pairs = {};
 
     _identifySimplePairs(tokens, pairs, allowNewlineCrossing: allowNewlineCrossing);
-    _removeCodeBoundaryCrossingPairs(tokens, pairs);
 
     return _validateNesting(tokens, pairs);
   }
@@ -91,51 +94,7 @@ class PairValidator {
   }
 
   // -------------------------------------------------------------------------
-  // Pass 2: remove non-code pairs that cross or sit inside a code span
-  // -------------------------------------------------------------------------
-
-  static void _removeCodeBoundaryCrossingPairs(
-    List<TextfToken> tokens,
-    Map<int, int> pairs,
-  ) {
-    final List<(int, int)> codeRanges = [];
-    for (final MapEntry<int, int> entry in pairs.entries) {
-      final int open = entry.key;
-      final int close = entry.value;
-      if (open >= close) continue;
-      final token = tokens[open];
-      if (token is FormatMarkerToken && token.markerType == FormatMarkerType.code) {
-        codeRanges.add((open, close));
-      }
-    }
-
-    if (codeRanges.isEmpty) return;
-
-    final List<int> toRemove = [];
-    for (final MapEntry<int, int> entry in pairs.entries) {
-      final int open = entry.key;
-      final int close = entry.value;
-      if (open >= close) continue;
-      final token = tokens[open];
-      if (token is! FormatMarkerToken || token.markerType == FormatMarkerType.code) continue;
-
-      for (final (int codeOpen, int codeClose) in codeRanges) {
-        final bool openInside = open > codeOpen && open < codeClose;
-        final bool closeInside = close > codeOpen && close < codeClose;
-        if (openInside || closeInside) {
-          toRemove
-            ..add(open)
-            ..add(close);
-          break;
-        }
-      }
-    }
-
-    toRemove.forEach(pairs.remove);
-  }
-
-  // -------------------------------------------------------------------------
-  // Pass 3: LIFO nesting validation and depth enforcement
+  // Pass 2: LIFO nesting validation and depth enforcement
   // -------------------------------------------------------------------------
 
   static Map<int, int> _validateNesting(

@@ -59,6 +59,8 @@ void main() {
       });
     });
 
+    // Code spans are atomic (CommonMark §6.1): markers inside one are text, so
+    // a pair can neither cross a code span nor sit inside one.
     group('code-span boundary crossing (M-6 regression cases)', () {
       test('opening marker before code, same-type closing marker inside code', () {
         expect(resolvedPairs('*text `start* end`'), {'` -> `'});
@@ -68,14 +70,14 @@ void main() {
         expect(resolvedPairs('`start *end` more*'), {'` -> `'});
       });
 
-      test('outer marker paired with inner marker across code span', () {
-        expect(resolvedPairs('*text `E=m*c` more*'), {'` -> `'});
+      test('outer markers pair around a code span, not with a marker inside it', () {
+        expect(resolvedPairs('*text `E=m*c` more*'), {'* -> *', '` -> `'});
       });
 
-      test('crossing pair removal does not affect unrelated pairs outside code', () {
+      test('pairs outside code are unaffected by markers inside it', () {
         expect(
           resolvedPairs('**bold** *text `E=m*c` more* ~~strike~~'),
-          {'** -> **', '` -> `', '~~ -> ~~'},
+          {'** -> **', '* -> *', '` -> `', '~~ -> ~~'},
         );
       });
     });

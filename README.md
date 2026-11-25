@@ -230,6 +230,10 @@ Textf('**unclosed and *italic*')
 // renders: **unclosed and italic  (italic still applies correctly)
 ```
 
+### Code Spans
+
+Code spans follow CommonMark. A run of backticks opens a code span, and the next run of the same length closes it, so ``` `` a`b `` ``` shows ``a`b``. Everything inside is literal: formatting markers, links, `{key}` placeholders and backslashes (`` `\*` `` shows `\*`). When the content starts and ends with a space, one is stripped from each side, and line breaks inside become spaces. A backtick run without a closer renders as plain text. In `TextfEditingController`, a code span never crosses a newline.
+
 ### Escaping
 
 Use a backslash to render any marker literally. You can escape formatting markers as well as placeholders:

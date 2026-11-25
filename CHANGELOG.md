@@ -4,6 +4,18 @@ All notable changes to the `textf` package will be documented in this file.
 
 ## Unreleased
 
+### Breaking changes
+
+Code spans now follow CommonMark (§6.1). A code span is one unit from its opening backtick run to the next run of the same length, and everything inside is literal. Strings that relied on the old behavior render differently: (#18)
+
+* **Backslashes inside code are literal:** `` `\*` `` shows `\*` (was: `*`), and `` `foo\`bar` `` is the code `foo\` followed by ``bar` `` (was: the code ``foo`bar``). To show a backtick inside code, use a longer run around it: ``` ``a`b`` ``` shows ``a`b``.
+* **Backtick runs:** a run of n backticks closes only at a run of exactly n. ``` ``foo`bar`` ``` is the code ``foo`bar`` (was: `foo`, the code `bar` and a stray backtick). A run with no closer is literal as a whole, so ```` ```foo`` ```` stays literal.
+* **Nothing forms inside code:** links, formatting markers and `{key}` placeholders inside a code span are literal text. `` `[a](u)` `` is code, not a link, and `` `{icon}` `` shows `{icon}`.
+* **Code spans bind more tightly than links:** in ``[foo`](/uri)` ``, the code span wins and no link forms.
+* **Spaces and line breaks in `Textf`:** one space is stripped from each side when both are present (`` ` a ` `` shows `a`), and line breaks inside a code span render as spaces. A fenced block such as ```` ```⏎code⏎``` ```` therefore renders as one inline code span. `TextfEditingController` keeps showing the source, and its code spans never cross a newline.
+* **Block lines:** a code span never crosses an ATX heading or a thematic-break line.
+* `stripFormatting` returns a code span's content as `Textf` displays it.
+
 ### Fixed
 
 * **Link text:** a link no longer contains another link, a heading or a rule, as in CommonMark. In `[foo [bar](/uri)](/uri)` only `bar` is a link, and `[# a](u)` keeps the literal text `# a`. (#17)

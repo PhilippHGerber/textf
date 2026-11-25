@@ -41,6 +41,15 @@ class TextfTokenizer {
     // no second scan, no per-heading look-ahead at render time.
     int? pendingHeadingIndex;
 
+    // Backtick runs and their closers, built on the first backtick: one pass
+    // over the text, so every closer lookup afterwards is O(1).
+    _CodeSpanIndex? codeSpans;
+    _CodeSpanIndex codeSpanIndex() => codeSpans ??= _indexCodeSpans(
+      text,
+      allowNewlineCrossing: allowNewlineCrossing,
+      asLinkText: asLinkText,
+    );
+
     // Helper to add accumulated text as a token
     void addTextToken(int start, int end) {
       if (end > start) {
@@ -332,18 +341,51 @@ class TextfTokenizer {
         pos++;
         textStart = pos;
       } else if (currentChar == kBacktick) {
-        // Inline code (`) - NO FLANKING RULES
-        addTextToken(textStart, pos);
-        tokens.add(
-          FormatMarkerToken(
-            FormatMarkerType.code,
-            '`',
-            position: pos,
-            length: 1,
-          ),
-        );
-        pos++;
-        textStart = pos;
+        // Code span (CommonMark §6.1): one atomic unit from the opening run to
+        // the closing run of the same length. Its content is a single literal
+        // TextToken, so no escape, marker, link or placeholder forms inside.
+        final _CodeSpanIndex index = codeSpanIndex();
+        final int runEnd = index.runEnd(pos);
+        final int? closer = index.closerFor(pos);
+        if (closer == null) {
+          // No closer: the whole run is literal text. Skipping it whole keeps
+          // a shorter suffix of it from opening a span of its own.
+          pos = runEnd;
+        } else {
+          addTextToken(textStart, pos);
+          final int runLength = runEnd - pos;
+          // ignore: avoid-substring
+          final String marker = text.substring(pos, runEnd);
+          tokens
+            ..add(
+              FormatMarkerToken(
+                FormatMarkerType.code,
+                marker,
+                position: pos,
+                length: runLength,
+                canClose: false,
+              ),
+            )
+            ..add(
+              TextToken(
+                // ignore: avoid-substring
+                text.substring(runEnd, closer),
+                position: runEnd,
+                length: closer - runEnd,
+              ),
+            )
+            ..add(
+              FormatMarkerToken(
+                FormatMarkerType.code,
+                marker,
+                position: closer,
+                length: runLength,
+                canOpen: false,
+              ),
+            );
+          pos = closer + runLength;
+          textStart = pos;
+        }
       } else if (currentChar == kPlus) {
         // Check for underline (++)
         if (pos + 1 < length && text.codeUnitAt(pos + 1) == kPlus) {
@@ -394,6 +436,7 @@ class TextfTokenizer {
           pos,
           tokens,
           allowNewlineCrossing: allowNewlineCrossing,
+          codeSpanIndex: codeSpanIndex,
         );
         if (nextPos != null) {
           pos = nextPos;
@@ -642,6 +685,82 @@ class TextfTokenizer {
     return false;
   }
 
+  /// Indexes every backtick run in [text] and the run that closes it, in one
+  /// pass, so that finding a code span's closer is O(1) (CommonMark §6.1).
+  ///
+  /// A naive forward search for each run's closer is quadratic on input like
+  /// many runs of different lengths with no closers. Here, a backward pass over
+  /// the runs records, for each run, the next run of the same length and the
+  /// next run one shorter (a run whose first backtick is escaped opens one
+  /// shorter).
+  ///
+  /// A code span never crosses a block boundary: with [allowNewlineCrossing]
+  /// unset (the editor) every line terminator is one, and otherwise (`Textf`)
+  /// the start and end of every ATX-heading or thematic-break line are, as
+  /// CommonMark parses blocks before inlines. Link text has no such lines (a
+  /// link containing one never forms), so [asLinkText] checks none.
+  _CodeSpanIndex _indexCodeSpans(
+    String text, {
+    required bool allowNewlineCrossing,
+    required bool asLinkText,
+  }) {
+    final int length = text.length;
+    final bool checkBlockLines = allowNewlineCrossing && !asLinkText;
+    final starts = <int>[];
+    final ends = <int>[];
+    final segments = <int>[];
+
+    int segment = 0;
+    bool onBlockLine = checkBlockLines && _startsBlockConstruct(text, 0, length);
+    int pos = 0;
+    while (pos < length) {
+      final int c = text.codeUnitAt(pos);
+      if (c == kBacktick) {
+        final int start = pos;
+        while (pos < length && text.codeUnitAt(pos) == kBacktick) {
+          pos++;
+        }
+        starts.add(start);
+        ends.add(pos);
+        segments.add(segment);
+        continue;
+      }
+      if (_isLineTerminator(c)) {
+        if (!allowNewlineCrossing) {
+          segment++;
+        } else if (checkBlockLines &&
+            !(c == kCarriageReturn && pos + 1 < length && text.codeUnitAt(pos + 1) == kNewline)) {
+          // A `\r\n` pair is handled once, at its `\n`.
+          if (onBlockLine) segment++;
+          onBlockLine = _startsBlockConstruct(text, pos + 1, length);
+          if (onBlockLine) segment++;
+        }
+      }
+      pos++;
+    }
+
+    final int runCount = starts.length;
+    final closerSame = List<int>.filled(runCount, -1);
+    final closerShorter = List<int>.filled(runCount, -1);
+    final nextRunOfLength = <int, int>{};
+    for (int k = runCount - 1; k >= 0; k--) {
+      final int runLength = ends[k] - starts[k];
+      final int? same = nextRunOfLength[runLength];
+      if (same != null && segments[same] == segments[k]) closerSame[k] = same;
+      final int? shorter = nextRunOfLength[runLength - 1];
+      if (shorter != null && segments[shorter] == segments[k]) closerShorter[k] = shorter;
+      nextRunOfLength[runLength] = k;
+    }
+
+    return _CodeSpanIndex(
+      runAtStart: {for (int k = 0; k < runCount; k++) starts[k]: k},
+      starts: starts,
+      ends: ends,
+      closerSame: closerSame,
+      closerShorter: closerShorter,
+    );
+  }
+
   /// Whether [codeUnit] is `\n` or `\r`.
   bool _isLineTerminator(int codeUnit) => codeUnit == kNewline || codeUnit == kCarriageReturn;
 
@@ -832,6 +951,7 @@ class TextfTokenizer {
     int startPos,
     List<TextfToken> tokens, {
     required bool allowNewlineCrossing,
+    required _CodeSpanIndex Function() codeSpanIndex,
   }) {
     int pos = startPos + 1; // Move past '['
 
@@ -857,13 +977,20 @@ class TextfTokenizer {
       final int c = text.codeUnitAt(pos);
 
       // Fast path: letters, digits, spaces and most punctuation are none of
-      // the characters handled below (`\n`, `\r`, `(`, `)`, `[`, `\`, `]`).
-      if (c > kCloseBracket || (c > kCloseParen && c < kOpenBracket) || c == kSpace) {
+      // the characters handled below (`\n`, `\r`, `(`, `)`, `[`, `\`, `]`, `` ` ``).
+      if ((c > kCloseBracket && c != kBacktick) ||
+          (c > kCloseParen && c < kOpenBracket) ||
+          c == kSpace) {
         pos++;
         continue;
       }
 
-      if (c == kOpenBracket) {
+      if (c == kBacktick) {
+        // Code spans bind more tightly than link brackets (CommonMark §6.1):
+        // skip a whole span, or a whole run that has no closer.
+        pos = codeSpanIndex().spanEnd(pos);
+        continue;
+      } else if (c == kOpenBracket) {
         nestLevel++;
       } else if (c == kCloseBracket) {
         if (nestLevel > 0) {
@@ -1034,4 +1161,64 @@ class TextfTokenizer {
     // End of string reached without closing brace
     return null;
   }
+}
+
+/// The backtick runs of one tokenized text and the run that closes each, built
+/// by `TextfTokenizer._indexCodeSpans`.
+///
+/// A run is entered at its first backtick, or at its second when the first is
+/// escaped; that opener is one backtick shorter.
+class _CodeSpanIndex {
+  const new({
+    required this._runAtStart,
+    required this._starts,
+    required this._ends,
+    required this._closerSame,
+    required this._closerShorter,
+  });
+
+  /// Run index by the position of its first backtick.
+  final Map<int, int> _runAtStart;
+
+  /// Start and end (exclusive) of each run.
+  final List<int> _starts;
+  final List<int> _ends;
+
+  /// Index of the run closing a run entered at its first backtick, or -1.
+  final List<int> _closerSame;
+
+  /// Index of the run closing a run entered at its second backtick, or -1.
+  final List<int> _closerShorter;
+
+  /// The end of the backtick run that [pos] lies in.
+  int runEnd(int pos) {
+    final int? k = _runAt(pos);
+    return k == null ? pos + 1 : _ends[k];
+  }
+
+  /// The end of the code span opening at [pos], or of its run when no run
+  /// closes it: where a scan that skips code spans resumes.
+  int spanEnd(int pos) {
+    final int runEnd = this.runEnd(pos);
+    final int? closer = closerFor(pos);
+    return closer == null ? runEnd : closer + (runEnd - pos);
+  }
+
+  /// The start of the run that closes the code span opening at [pos], or
+  /// `null` when no run closes it.
+  int? closerFor(int pos) {
+    final int closer;
+    if (_runAtStart[pos] case final int k) {
+      closer = _closerSame[k];
+    } else if (_runAtStart[pos - 1] case final int k) {
+      closer = _closerShorter[k];
+    } else {
+      return null;
+    }
+
+    return closer < 0 ? null : _starts[closer];
+  }
+
+  /// The run whose first or second backtick is at [pos].
+  int? _runAt(int pos) => _runAtStart[pos] ?? _runAtStart[pos - 1];
 }

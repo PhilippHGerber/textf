@@ -170,6 +170,10 @@ class _ParseRun with HeadingRegion {
     while (i < _tokens.length) {
       final token = _tokens[i];
       switch (token) {
+        // A code span's content is one TextToken right inside its pair.
+        case TextToken(:final value) when formatStack.lastOrNull?.type == FormatMarkerType.code:
+          appendText(FormattingUtils.codeSpanDisplayText(value));
+
         case TextToken(:final value):
           appendText(value);
 

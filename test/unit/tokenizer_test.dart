@@ -210,20 +210,15 @@ void main() {
         expect(t3.value, '`');
       });
 
-      test('Code with internal backticks is correctly tokenized', () {
+      test('A backslash inside code is literal and does not escape the closer', () {
         final tokens = tokenizer.tokenize(r'This `code has \` character` inside');
-        // The tokenizer just identifies the markers, it doesn't validate pairing.
-        // \` produces EscapeMarkerToken + TextToken("`"), adding one extra token.
-        expect(tokens.length, 8);
-        expect(tokens[1], isA<FormatMarkerToken>());
+        // CommonMark §6.1: the span closes at the first backtick after `has \`;
+        // the last backtick has no closer and stays text.
+        expect(tokens.length, 5);
         expect((tokens[1] as FormatMarkerToken).markerType, FormatMarkerType.code);
-        expect(tokens[3], isA<EscapeMarkerToken>());
-        expect(tokens[4], isA<TextToken>());
-        expect((tokens[4] as TextToken).value, '`');
-        expect(tokens[5], isA<TextToken>());
-        expect((tokens[5] as TextToken).value, ' character');
-        expect(tokens[6], isA<FormatMarkerToken>());
-        expect((tokens[6] as FormatMarkerToken).markerType, FormatMarkerType.code);
+        expect((tokens[2] as TextToken).value, r'code has \');
+        expect((tokens[3] as FormatMarkerToken).markerType, FormatMarkerType.code);
+        expect((tokens[4] as TextToken).value, ' character` inside');
       });
     });
 

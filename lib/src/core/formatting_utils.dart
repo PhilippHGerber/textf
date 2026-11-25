@@ -64,6 +64,30 @@ class FormattingUtils {
     return false;
   }
 
+  /// The displayed text of a code span whose source content is [content]
+  /// (CommonMark §6.1).
+  ///
+  /// Line endings (`\r\n`, `\r`, `\n`) become spaces. Then one space is
+  /// stripped from each end when both ends are spaces and the content is not
+  /// all spaces. The editing controller shows the source instead.
+  static String codeSpanDisplayText(String content) {
+    final String spaced = content.contains('\r') || content.contains('\n')
+        ? content.replaceAll('\r\n', ' ').replaceAll('\r', ' ').replaceAll('\n', ' ')
+        : content;
+    final int last = spaced.length - 1;
+    if (last < 1 || spaced.codeUnitAt(0) != kSpace || spaced.codeUnitAt(last) != kSpace) {
+      return spaced;
+    }
+    for (int i = 1; i < last; i++) {
+      if (spaced.codeUnitAt(i) != kSpace) {
+        // ignore: avoid-substring, both ends are single-code-unit spaces
+        return spaced.substring(1, last);
+      }
+    }
+
+    return spaced;
+  }
+
   /// Strips all valid textf formatting markers from the string, returning plain text.
   ///
   /// This method safely removes paired markers (e.g., `**`, `~~`), extracts the
@@ -94,7 +118,15 @@ class FormattingUtils {
         buffer.write(token.value);
         i++;
       } else if (token is FormatMarkerToken) {
-        if (validPairs.containsKey(i)) {
+        final int? matchingIndex = validPairs[i];
+        if (matchingIndex != null) {
+          if (token.markerType == FormatMarkerType.code && matchingIndex > i) {
+            // A code span's content is one TextToken right after its opener.
+            final TextfToken content = tokens[i + 1];
+            if (content is TextToken) buffer.write(codeSpanDisplayText(content.value));
+            i = matchingIndex + 1;
+            continue;
+          }
           // It's a valid paired marker, skip it completely
           i++;
         } else {
