@@ -21,8 +21,22 @@ class TextfTokenizer {
   /// - Regular text
   ///
   /// Escaped characters (preceded by \) are treated as literal text.
-  List<TextfToken> tokenize(String text, {bool allowNewlineCrossing = true}) {
+  List<TextfToken> tokenize(
+    String text, {
+    bool allowNewlineCrossing = true,
+    bool inlineOnly = false,
+  }) {
     final tokens = <TextfToken>[];
+    // Several outer openers can encounter the same unfinished inner URL.
+    // Scan each such suffix only once, even on bracket-heavy input.
+    Set<int>? incompleteUrls;
+    bool hasInnerUrl(int start) {
+      if (incompleteUrls?.contains(start) ?? false) return false;
+      if (_urlEnd(text, start, allowNewlineCrossing: allowNewlineCrossing) != null) return true;
+      (incompleteUrls ??= <int>{}).add(start);
+      return false;
+    }
+
     int pos = 0;
     int textStart = 0;
     final int length = text.length;
@@ -147,7 +161,8 @@ class TextfTokenizer {
       // O(N)). Escapes are handled natively: a `\` before the run is emitted as
       // an EscapeMarkerToken above, breaking the line-start run so `\---` is
       // literal text.
-      if (currentChar == kDash || currentChar == kAsterisk || currentChar == kUnderscore) {
+      if (!inlineOnly &&
+          (currentChar == kDash || currentChar == kAsterisk || currentChar == kUnderscore)) {
         final match = _tryThematicBreak(text, pos, length);
         if (match != null) {
           // Flush pending text up to the line start; the token then owns the
@@ -376,7 +391,7 @@ class TextfTokenizer {
         } else {
           pos++;
         }
-      } else if (currentChar == kOpenBracket) {
+      } else if (!inlineOnly && currentChar == kOpenBracket) {
         // Check for link start [text](url)
         addTextToken(textStart, pos);
         final int? nextPos = _tryParseLink(
@@ -384,6 +399,7 @@ class TextfTokenizer {
           length,
           pos,
           tokens,
+          hasInnerUrl: hasInnerUrl,
           allowNewlineCrossing: allowNewlineCrossing,
         );
         if (nextPos != null) {
@@ -407,83 +423,31 @@ class TextfTokenizer {
           pos++;
           textStart = pos;
         }
-      } else if (currentChar == kHash) {
-        // ATX heading: up to 3 leading spaces (CommonMark's up-to-three-space
-        // indentation rule) are allowed before the `#` run; 4+ disqualifies.
-        // Separator is a space or a tab. Line start (before the indentation) is
-        // SOF or immediately after `\n` or `\r` (covers `\n`, lone `\r`, and
-        // `\r\n`, since the `\r` branch below back-patches and advances past
-        // itself).
-        int indent = 0;
-        int checkPos = pos - 1;
-        while (checkPos >= 0 &&
-            indent <= kMaxHeadingIndent &&
-            text.codeUnitAt(checkPos) == kSpace) {
-          indent++;
-          checkPos--;
-        }
-        final bool atLineStart =
-            indent <= kMaxHeadingIndent &&
-            (checkPos < 0 ||
-                text.codeUnitAt(checkPos) == kNewline ||
-                text.codeUnitAt(checkPos) == kCarriageReturn);
-        if (atLineStart) {
-          // Count the `#` run, capped at kMaxHeadingLevel + 1: once count
-          // exceeds the max level the heading is already invalid, so there's
-          // no need to keep scanning an arbitrarily long run (e.g. a user
-          // holding the `#` key). `afterRun`/`hasSeparator` below are only
-          // read when `validLevel` is true, so the cap never affects them.
-          int count = 1;
-          while (count <= kMaxHeadingLevel &&
-              pos + count < length &&
-              text.codeUnitAt(pos + count) == kHash) {
-            count++;
+      } else if (!inlineOnly && currentChar == kHash) {
+        final heading = _headingAt(text, pos);
+        if (heading != null) {
+          final headingStart = heading.start;
+          addTextToken(textStart, headingStart);
+          // Skip the separator and any leading blanks in the content.
+          int contentStart = heading.contentStart;
+          while (contentStart < length &&
+              (text.codeUnitAt(contentStart) == kSpace || text.codeUnitAt(contentStart) == kTab)) {
+            contentStart++;
           }
-          final int afterRun = pos + count;
-          final bool validLevel = count <= kMaxHeadingLevel;
-          final bool hasSeparator =
-              afterRun < length &&
-              (text.codeUnitAt(afterRun) == kSpace || text.codeUnitAt(afterRun) == kTab);
-          // End of line (or EOF) right after the opening run is also a valid
-          // separator: it makes the heading empty rather than disqualifying it.
-          final bool atLineEnd =
-              afterRun >= length ||
-              text.codeUnitAt(afterRun) == kNewline ||
-              text.codeUnitAt(afterRun) == kCarriageReturn;
-
-          if (validLevel && (hasSeparator || atLineEnd)) {
-            final int headingStart = pos - indent;
-            addTextToken(textStart, headingStart);
-            // Skip the single separator character only when one is actually
-            // present; at line end there is nothing to skip. Any further
-            // leading spaces/tabs fold into the consumed opening region
-            // (leading content trim, `spec.txt:1174`); the scan naturally stops
-            // at the first non-blank, at a line terminator, or at EOF.
-            int contentStart = hasSeparator ? afterRun + 1 : afterRun;
-            while (contentStart < length &&
-                (text.codeUnitAt(contentStart) == kSpace ||
-                    text.codeUnitAt(contentStart) == kTab)) {
-              contentStart++;
-            }
-            tokens.add(
-              HeadingToken(
-                level: count,
-                position: headingStart,
-                contentStart: contentStart,
-                // contentEnd / lineEndPosition are back-patched at the line
-                // terminator (or EOF); seed with the EOF value.
-                contentEnd: length,
-                lineEndPosition: length,
-              ),
-            );
-            pendingHeadingIndex = tokens.length - 1;
-            pos = contentStart;
-            textStart = pos;
-          } else {
-            // Not a heading: let the `#` run accumulate into the pending text
-            // via the shared end-of-iteration path (no ad-hoc swallow).
-            pos++;
-          }
+          tokens.add(
+            HeadingToken(
+              level: heading.level,
+              position: headingStart,
+              contentStart: contentStart,
+              // contentEnd / lineEndPosition are back-patched at the line
+              // terminator (or EOF); seed with the EOF value.
+              contentEnd: length,
+              lineEndPosition: length,
+            ),
+          );
+          pendingHeadingIndex = tokens.length - 1;
+          pos = contentStart;
+          textStart = pos;
         } else {
           pos++;
         }
@@ -764,68 +728,56 @@ class TextfTokenizer {
     );
   }
 
-  /// Attempts to parse a Markdown-style link `[text](url)`.
-  ///
-  /// Returns the position after the closing parenthesis if successful,
-  /// otherwise returns null.
-  int? _tryParseLink(
-    String text,
-    int length,
-    int startPos,
-    List<TextfToken> tokens, {
-    required bool allowNewlineCrossing,
-  }) {
-    int pos = startPos + 1; // Move past '['
+  ({int start, int level, int contentStart})? _headingAt(String text, int pos) {
+    final length = text.length;
+    // ATX heading: up to 3 leading spaces (CommonMark's up-to-three-space
+    // indentation rule) are allowed before the `#` run; 4+ disqualifies.
+    // Separator is a space or a tab. Line start (before the indentation) is
+    // SOF or immediately after `\n` or `\r` (covers `\n`, lone `\r`, and
+    // `\r\n`, since the `\r` branch below back-patches and advances past
+    // itself).
+    int indent = 0;
+    int checkPos = pos - 1;
+    while (checkPos >= 0 && indent <= kMaxHeadingIndent && text.codeUnitAt(checkPos) == kSpace) {
+      indent++;
+      checkPos--;
+    }
+    final bool atLineStart =
+        indent <= kMaxHeadingIndent &&
+        (checkPos < 0 ||
+            text.codeUnitAt(checkPos) == kNewline ||
+            text.codeUnitAt(checkPos) == kCarriageReturn);
+    if (!atLineStart) return null;
+    // Count the `#` run, capped at kMaxHeadingLevel + 1: once count
+    // exceeds the max level the heading is already invalid, so there's
+    // no need to keep scanning an arbitrarily long run (e.g. a user
+    // holding the `#` key).
+    int count = 1;
+    while (count <= kMaxHeadingLevel &&
+        pos + count < length &&
+        text.codeUnitAt(pos + count) == kHash) {
+      count++;
+    }
+    final int afterRun = pos + count;
+    final bool validLevel = count <= kMaxHeadingLevel;
+    final bool hasSeparator =
+        afterRun < length &&
+        (text.codeUnitAt(afterRun) == kSpace || text.codeUnitAt(afterRun) == kTab);
+    // End of line (or EOF) right after the opening run is also a valid
+    // separator: it makes the heading empty rather than disqualifying it.
+    final bool atLineEnd =
+        afterRun >= length ||
+        text.codeUnitAt(afterRun) == kNewline ||
+        text.codeUnitAt(afterRun) == kCarriageReturn;
 
-    // 1. Find the end of link text ']'
-    final int linkTextStart = pos;
+    if (!validLevel || !(hasSeparator || atLineEnd)) return null;
+    return (start: pos - indent, level: count, contentStart: afterRun);
+  }
+
+  int? _urlEnd(String text, int start, {required bool allowNewlineCrossing}) {
+    int pos = start;
+    final length = text.length;
     int nestLevel = 0;
-    int linkTextEnd = -1;
-
-    while (pos < length) {
-      // Inner loop for link text
-      final int c = text.codeUnitAt(pos);
-
-      // Check for newline crossing if not allowed
-      if (!allowNewlineCrossing && (c == kNewline || c == kCarriageReturn)) {
-        return null; // Not part of a complete single-line [text](link)
-      }
-
-      // Handle escape sequences
-      if (c == kEscape && pos + 1 < length) {
-        pos += 2;
-        continue;
-      }
-      // Track nested brackets
-      if (c == kOpenBracket) {
-        nestLevel++;
-      } else if (c == kCloseBracket) {
-        if (nestLevel > 0) {
-          nestLevel--;
-        } else {
-          // This is the closing bracket for our link text
-          linkTextEnd = pos;
-          // Check if followed by opening parenthesis for URL
-          if (pos + 1 < length && text.codeUnitAt(pos + 1) == kOpenParen) {
-            break; // Found '](', proceed
-          } else {
-            return null; // Not part of a complete [text](link)
-          }
-        }
-      }
-      pos++;
-    }
-
-    if (linkTextEnd == -1 || pos + 1 >= length || text.codeUnitAt(pos + 1) != kOpenParen) {
-      return null;
-    }
-
-    // 2. Find the end of URL ')'
-    final int urlStart = linkTextEnd + 2;
-    pos = urlStart;
-    int urlEnd = -1;
-    nestLevel = 0;
-
     while (pos < length) {
       final int c = text.codeUnitAt(pos);
 
@@ -844,16 +796,79 @@ class TextfTokenizer {
         if (nestLevel > 0) {
           nestLevel--;
         } else {
-          urlEnd = pos;
-          break;
+          return pos;
         }
       }
       pos++;
     }
 
-    if (urlEnd == -1) {
+    return null;
+  }
+
+  /// Attempts to parse a Markdown-style link `[text](url)`.
+  ///
+  /// Returns the position after the closing parenthesis if successful,
+  /// otherwise returns null.
+  int? _tryParseLink(
+    String text,
+    int length,
+    int startPos,
+    List<TextfToken> tokens, {
+    required bool Function(int) hasInnerUrl,
+    required bool allowNewlineCrossing,
+  }) {
+    int pos = startPos + 1; // Move past '['
+
+    // 1. Find the end of link text ']'
+    final int linkTextStart = pos;
+    int nestLevel = 0;
+    int linkTextEnd = -1;
+
+    while (pos < length) {
+      // Inner loop for link text
+      final int c = text.codeUnitAt(pos);
+
+      // Track nested brackets
+      if (c == kOpenBracket) {
+        nestLevel++;
+      } else if (c == kCloseBracket) {
+        if (nestLevel > 0) {
+          // A complete inner link takes precedence over this opener.
+          if (pos + 1 < length && text.codeUnitAt(pos + 1) == kOpenParen && hasInnerUrl(pos + 2)) {
+            return null;
+          }
+          nestLevel--;
+        } else {
+          // This is the closing bracket for our link text
+          linkTextEnd = pos;
+          // Check if followed by opening parenthesis for URL
+          if (pos + 1 < length && text.codeUnitAt(pos + 1) == kOpenParen) {
+            break; // Found '](', proceed
+          } else {
+            return null; // Not part of a complete [text](link)
+          }
+        }
+      } else if (c == kEscape && pos + 1 < length) {
+        pos += 2;
+        continue;
+      } else if (c == kNewline || c == kCarriageReturn) {
+        if (!allowNewlineCrossing) return null;
+      } else if (c == kHash) {
+        // A block on a new line ends the paragraph before the link can close.
+        if (_headingAt(text, pos) != null) return null;
+      } else if (c == kDash || c == kAsterisk || c == kUnderscore) {
+        if (_tryThematicBreak(text, pos, length) != null) return null;
+      }
+      pos++;
+    }
+
+    if (linkTextEnd == -1 || pos + 1 >= length || text.codeUnitAt(pos + 1) != kOpenParen) {
       return null;
     }
+
+    final int urlStart = linkTextEnd + 2;
+    final urlEnd = _urlEnd(text, urlStart, allowNewlineCrossing: allowNewlineCrossing);
+    if (urlEnd == null) return null;
 
     // Successfully parsed a full link structure. Add tokens.
     tokens

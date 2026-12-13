@@ -497,9 +497,19 @@ void main() {
         expectLinkStyledLiterals('[---](u)', [1, 2, 3]);
       });
 
-      test('nested link syntax in link text is link-styled text', () {
-        // [foo [bar](/uri)](/uri): the inner `[`, `](`, `)` sit at 5, 9-10, 15.
-        expectLinkStyledLiterals('[foo [bar](/uri)](/uri)', [5, 9, 10, 15]);
+      test('only the innermost link is styled and all source slots remain', () {
+        for (final (input, label) in [
+          ('[foo [bar](/uri)](/uri)', 'bar'),
+          ('[foo *[bar [baz](/uri)](/uri)*](/uri)', 'baz'),
+        ]) {
+          final spans = builder.build(input, baseStyle, resolver);
+          final styles = referenceStyles();
+          expect(cursorSlots(spans), input.length);
+          expect(spans.map((s) => s.text ?? '').join(), input);
+          expect(styleAt(spans, 0), baseStyle);
+          expect(styleAt(spans, input.indexOf(label) - 1)?.color, styles.marker.color);
+          expect(styleAt(spans, input.indexOf(label))?.color, styles.link.color);
+        }
       });
 
       test('paired markers and escapes stay dimmed; text, unpaired markers and '

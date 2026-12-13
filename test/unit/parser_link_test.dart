@@ -27,6 +27,30 @@ void main() {
       parser = TextfParser();
     });
 
+    testWidgets('only the innermost link renders a link widget', (tester) async {
+      for (final (source, label) in [
+        ('[foo [bar](/uri)](/uri)', 'bar'),
+        ('[foo *[bar [baz](/uri)](/uri)*](/uri)', 'baz'),
+        ('[a [b] c](u)', 'a [b] c'),
+        ('[a\nb](u)', 'a\nb'),
+      ]) {
+        await pumpTextfWidget(tester, data: source);
+        final links = find.byType(HoverableLinkSpan);
+        expect(links, findsOneWidget, reason: source);
+        expect(tester.widget<HoverableLinkSpan>(links).rawDisplayText, label);
+      }
+    });
+
+    testWidgets('heading and rule markers at the start of link text are literal', (tester) async {
+      for (final label in ['# a', '---']) {
+        // Prime the cache with the same text in a block context.
+        parser.parse(label, const TextStyle(), resolver);
+        await pumpTextfWidget(tester, data: '[$label](u)');
+        final link = tester.widget<HoverableLinkSpan>(find.byType(HoverableLinkSpan));
+        expect(link.initialPlainText, label);
+      }
+    });
+
     group('Basic Link Parsing', () {
       test('simple link without formatting', () {
         const baseStyle = TextStyle();

@@ -13,9 +13,9 @@ class TextfTokenCache {
 
   static final TextfTokenizer _tokenizer = TextfTokenizer();
 
-  /// Single shared LRU cache keyed by (text, allowNewlineCrossing).
-  static final TextfCache<({String text, bool allowNewlineCrossing}), TokenCacheEntry> _cache =
-      TextfCache<({String text, bool allowNewlineCrossing}), TokenCacheEntry>(
+  /// Single shared LRU cache keyed by text and tokenization options.
+  static final _cache =
+      TextfCache<({String text, bool allowNewlineCrossing, bool inlineOnly}), TokenCacheEntry>(
         maxEntries: TextfLimits.maxCacheEntries,
         maxTotalChars: TextfLimits.maxCacheTotalCharacters,
         getCharCount: (key) => key.text.length,
@@ -28,9 +28,14 @@ class TextfTokenCache {
   static TokenCacheEntry getTokensAndPairs(
     String text, {
     bool allowNewlineCrossing = true,
+    bool inlineOnly = false,
   }) {
     if (text.length > TextfLimits.maxCacheKeyLength) {
-      final tokens = _tokenizer.tokenize(text, allowNewlineCrossing: allowNewlineCrossing);
+      final tokens = _tokenizer.tokenize(
+        text,
+        allowNewlineCrossing: allowNewlineCrossing,
+        inlineOnly: inlineOnly,
+      );
       final validPairs = PairValidator.identifyPairs(
         tokens,
         allowNewlineCrossing: allowNewlineCrossing,
@@ -38,13 +43,17 @@ class TextfTokenCache {
       return TokenCacheEntry(tokens, validPairs);
     }
 
-    final key = (text: text, allowNewlineCrossing: allowNewlineCrossing);
+    final key = (text: text, allowNewlineCrossing: allowNewlineCrossing, inlineOnly: inlineOnly);
     final cached = _cache.get(key);
     if (cached != null) {
       return cached;
     }
 
-    final tokens = _tokenizer.tokenize(text, allowNewlineCrossing: allowNewlineCrossing);
+    final tokens = _tokenizer.tokenize(
+      text,
+      allowNewlineCrossing: allowNewlineCrossing,
+      inlineOnly: inlineOnly,
+    );
     final validPairs = PairValidator.identifyPairs(
       tokens,
       allowNewlineCrossing: allowNewlineCrossing,

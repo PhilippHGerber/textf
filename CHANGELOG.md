@@ -2,6 +2,12 @@
 
 All notable changes to the `textf` package will be documented in this file.
 
+## Unreleased
+
+### Fixed
+
+* Link text now respects block boundaries and only the innermost link is interactive. (#17)
+
 ## 2.1.0
 
 ### Behavior change

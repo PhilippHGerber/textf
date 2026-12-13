@@ -693,7 +693,7 @@ class _SpanBuildState with HeadingRegion {
     spans.add(TextSpan(text: '[', style: markerStyle));
 
     // Process link text: fetch cached tokens and pairs to detect nested formatting markers.
-    final entry = TextfTokenCache.getTokensAndPairs(linkText);
+    final entry = TextfTokenCache.getTokensAndPairs(linkText, inlineOnly: true);
 
     final bool hasNested = entry.tokens.any((t) => t is! TextToken);
     if (hasNested) {

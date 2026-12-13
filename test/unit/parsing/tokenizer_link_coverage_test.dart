@@ -23,6 +23,17 @@ void main() {
       expect(hasLinkStart, isTrue);
     });
 
+    test('a heading or rule on a new line breaks the link', () {
+      for (final newline in ['\n', '\r', '\r\n']) {
+        final heading = tokenizer.tokenize('[a$newline# b](u)');
+        expect(heading.whereType<LinkStartToken>(), isEmpty);
+        expect(heading.whereType<HeadingToken>(), hasLength(1));
+        final rule = tokenizer.tokenize('[a$newline***${newline}b](u)');
+        expect(rule.whereType<LinkStartToken>(), isEmpty);
+        expect(rule.whereType<ThematicBreakToken>(), hasLength(1));
+      }
+    });
+
     test('nested parentheses inside URL', () {
       // [link](url(nested))
       final tokens = tokenizer.tokenize('[link](url(nested))');
