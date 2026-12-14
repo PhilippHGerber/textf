@@ -75,9 +75,27 @@ void main() {
           final weight = resolver.resolveHeadingStyle(level, baseStyle).fontWeight;
           expect(
             weight,
-            anyOf(FontWeight.w600, FontWeight.w700, FontWeight.w800, FontWeight.bold),
+            FontWeight.bold,
             reason: 'level $level should be bold',
           );
+        }
+      });
+
+      test('headings are bold even when the base style sets an explicit fontWeight', () {
+        final resolver = resolverWith();
+        const weightedBase = TextStyle(
+          fontSize: 14,
+          fontWeight: FontWeight.w400,
+          color: Color(0xFF123456),
+        );
+        for (var level = 1; level <= 6; level++) {
+          final style = resolver.resolveHeadingStyle(level, weightedBase);
+          expect(
+            style.fontWeight,
+            FontWeight.bold,
+            reason: 'level $level should be bold even when baseStyle sets w400',
+          );
+          expect(style.height, 1.2, reason: 'level $level line height is unchanged');
         }
       });
 

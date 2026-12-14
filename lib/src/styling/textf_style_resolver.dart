@@ -357,15 +357,15 @@ class TextfStyleResolver {
 
   /// The relative default heading style for [level] (1–6): the base font size
   /// (or [DefaultStyles.defaultFontSize]) scaled by
-  /// [DefaultStyles.headingFontSizeFactors], bold unless the base sets a
-  /// weight, at [DefaultStyles.headingLineHeight].
+  /// [DefaultStyles.headingFontSizeFactors], bold weight, at
+  /// [DefaultStyles.headingLineHeight].
   TextStyle _defaultHeadingStyle(int level, TextStyle baseStyle) {
     final int index = (level - 1).clamp(0, DefaultStyles.headingFontSizeFactors.length - 1);
     final double factor = DefaultStyles.headingFontSizeFactors[index];
     final double baseSize = baseStyle.fontSize ?? DefaultStyles.defaultFontSize;
     return baseStyle.copyWith(
       fontSize: baseSize * factor,
-      fontWeight: baseStyle.fontWeight ?? FontWeight.bold,
+      fontWeight: FontWeight.bold,
       height: DefaultStyles.headingLineHeight,
     );
   }

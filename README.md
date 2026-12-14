@@ -461,7 +461,7 @@ TextfOptions(
 | `linkHoverStyle`     | Links — hover state     |
 | `h1Style`–`h6Style`  | `#` – `######` headings |
 
-A style option **replaces** the built-in style for its marker (for example, a `boldStyle` without a `fontWeight` is not bold). Heading and script styles are the exception: they merge onto the built-in heading size and weight or the script size, so `h1Style: TextStyle(color: …)` keeps the heading size. To change only a color and keep the built-in typography (the link underline, the monospace code font), use a [color option](#color-options) instead.
+A style option **replaces** the built-in style for its marker (for example, a `boldStyle` without a `fontWeight` is not bold). Heading and script styles are the exception: they merge onto the built-in heading size, bold weight, and line height (or the script size), so `h1Style: TextStyle(color: …)` keeps the heading size and bold weight, while `h1Style: TextStyle(fontWeight: FontWeight.w400)` changes the heading to normal weight. To change only a color and keep the built-in typography (the link underline, the monospace code font), use a [color option](#color-options) instead.
 
 ### Link Options
 
@@ -520,6 +520,7 @@ Every default derives from the **effective root style**, which Textf computes ex
 
 | Element               | Default                                                                                  |
 | --------------------- | ---------------------------------------------------------------------------------------- |
+| **Headings**          | Bold (`FontWeight.bold`), scaled font size (`2.0×`–`1.0×`), and `1.2` line height regardless of the surrounding font weight; override per level with `h1Style`–`h6Style` (e.g. `h1Style: TextStyle(fontWeight: FontWeight.w400)`) |
 | **Link**              | Fixed `#1A73E8`, underlined in the same color                                            |
 | **Code background**   | The text color at 5% opacity on light surfaces, 15% on dark surfaces                     |
 | **Code text**         | The surrounding text color (so code inside a link is link-blue), monospace font          |

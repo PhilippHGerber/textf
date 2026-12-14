@@ -6,6 +6,8 @@ All notable changes to the `textf` package will be documented in this file.
 
 ### Breaking changes
 
+* **Headings are always bold by default:** ATX headings (`#`–`######`) now always set `FontWeight.bold` by default, even when the ambient text style (such as Material's normal `w400` weight) or `Textf.style` sets a font weight. Previously, headings were bold only when the effective root style set no font weight. To use a different weight, override per level via `TextfOptions` (for example, `h1Style: TextStyle(fontWeight: FontWeight.w400)`).
+
 Code spans now follow CommonMark (§6.1). A code span is one unit from its opening backtick run to the next run of the same length, and everything inside is literal. Strings that relied on the old behavior render differently: (#18)
 
 * **Backslashes inside code are literal:** `` `\*` `` shows `\*` (was: `*`), and `` `foo\`bar` `` is the code `foo\` followed by ``bar` `` (was: the code ``foo`bar``). To show a backtick inside code, use a longer run around it: ``` ``a`b`` ``` shows ``a`b``.
