@@ -16,7 +16,7 @@ class AdvancedFormattingTab extends StatelessWidget {
       children: [
         const SectionHeader(
           title: 'Backslash Escaping',
-          subtitle: r'Prefix a marker with \ to render it as literal text.',
+          subtitle: r'Prefix any ASCII punctuation character with \ to render it literally (CommonMark §2.4).',
         ),
         const SizedBox(height: 12),
         const ExampleCard(
@@ -60,8 +60,8 @@ class AdvancedFormattingTab extends StatelessWidget {
         ExampleCard(
           title: 'String.textf()',
           description: 'Convenience extension on String',
-          code: "'**Hello** _world ^and flutter^_'.textf()",
-          child: '**Hello** _world ^and flutter^_'.textf(),
+          code: "'**Hello** _world_ ^flutter^'.textf()",
+          child: '**Hello** _world_ ^flutter^'.textf(),
         ),
         const SizedBox(height: 16),
       ],

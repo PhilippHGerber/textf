@@ -2,7 +2,7 @@
 
 All notable changes to the `textf` package will be documented in this file.
 
-## Unreleased
+## 3.0.0
 
 ### Breaking changes
 
@@ -27,23 +27,28 @@ All notable changes to the `textf` package will be documented in this file.
 * **Superscript (`^...^`) and subscript (`~...~`) hold no whitespace:** scripts now form only when there is no space, tab, or line break (` `, `\t`, `\n`, `\r`) between their markers (as in Pandoc). `TextfEditingController` and `stripFormatting` follow the same rule:
   * **Ordinary text stays literal:** `x^2 + y^2` and `10~20 und 30~40` stay literal instead of raising `2 + y` or lowering `20 und 30`; `x^2 + y^2^` renders literal `x^2 + y` followed by raised `2`.
   * **Nested constructs:** whitespace inside a nested code span (`` ^`a b`^ ``) or a link's text (`^[a b](u)^`) disqualifies the script; whitespace inside a link's destination or title does not (`^[1](http://a.b "Quelle eins")^` stays a superscript link).
-  * **Multi-word scripts:** use a no-break space (`\u00A0`, U+00A0) instead of a regular space (for example `^a\u00A0b^`).
-* **Headings are always bold by default:** ATX headings (`#`–`######`) now always set `FontWeight.bold` by default, even when the ambient text style (such as Material's normal `w400` weight) or `Textf.style` sets a font weight. Previously, headings were bold only when the effective root style set no font weight. To use a different weight, override per level via `TextfOptions` (for example, `h1Style: TextStyle(fontWeight: FontWeight.w400)`).
+* **Code spans follow CommonMark (§6.1):** a code span is one atomic unit from its opening backtick run to the next run of the same length, and everything inside is literal (#18):
+  * **Backslashes inside code are literal:** `` `\*` `` shows `\*` (was: `*`), and `` `foo\`bar` `` is the code `foo\` followed by ``bar` `` (was: the code ``foo`bar``). To show a backtick inside code, use a longer run around it: ``` ``a`b`` ``` shows ``a`b``.
+  * **Backtick runs:** a run of n backticks closes only at a run of exactly n. ``` ``foo`bar`` ``` is the code ``foo`bar`` (was: `foo`, the code `bar` and a stray backtick). A run with no closer is literal as a whole, so ```` ```foo`` ```` stays literal.
+  * **Nothing forms inside code:** links, formatting markers, and `{key}` placeholders inside a code span are literal text. `` `[a](u)` `` is code, not a link, and `` `{icon}` `` shows `{icon}`.
+  * **Code spans bind more tightly than links:** in ``[foo`](/uri)` ``, the code span wins and no link forms.
+  * **Spaces and line breaks in `Textf`:** one space is stripped from each side when both are present (`` ` a ` `` shows `a`), and line breaks inside a code span render as spaces. A fenced block such as ```` ```⏎code⏎``` ```` therefore renders as one inline code span. `TextfEditingController` keeps showing the source, and its code spans never cross a newline.
+  * **`stripFormatting`:** returns a code span's content as `Textf` displays it.
 * **Backslash escapes follow CommonMark (§2.4):** a backslash before any ASCII punctuation character (`!`..`/`, `:`..`@`, `[`..`` ` ``, `{`..`~`) disappears and the character renders literally, not only before textf's own markers (`1\.` shows `1.`, `a \| b` shows `a | b`, `\"x\"` shows `"x"`). Before any other character (`\d`) and inside code spans, the backslash stays literal. Link text (including screen-reader labels), `stripFormatting`, and `TextfEditingController` (dimming the backslash while preserving its cursor slot) follow the same rule.
-  * **Migration:** Strings that contain a literal backslash followed by ASCII punctuation must double the backslash: `C:\.config` now renders as `C:.config` and should be written as `C:\\.config`.
-* **Style options merge onto built-in defaults:** `boldStyle`, `italicStyle`, `boldItalicStyle`, `strikethroughStyle`, `underlineStyle`, `highlightStyle`, `codeStyle`, `linkStyle` and `linkHoverStyle` now merge onto their built-in defaults (matching headings and scripts), changing only the properties they set. Precedence is per property (style option → color option → built-in default), and `strikethroughThickness` applies unless `strikethroughStyle` sets `decorationThickness`. For `linkStyle`, `strikethroughStyle`, `underlineStyle` and `linkHoverStyle`, setting `color` without `decorationColor` also recolors the decoration line (an explicit `linkStyle.decorationColor` wins over a hover `color`).
-  * **Removing a link underline:** pass `linkStyle: TextStyle(decoration: TextDecoration.none)`. Previously, setting any `linkStyle` without `decoration` dropped the underline.
-  * **Removing a code chip background:** pass `codeStyle: TextStyle(backgroundColor: Color(0x00000000))`. Previously, setting any `codeStyle` without `backgroundColor` dropped the background.
+* **Headings are always bold by default:** ATX headings (`#`–`######`) now always set `FontWeight.bold` by default, even when the ambient text style (such as Material's normal `w400` weight) or `Textf.style` sets a font weight. Previously, headings were bold only when the effective root style set no font weight.
+* **Style options merge onto built-in defaults:** `boldStyle`, `italicStyle`, `boldItalicStyle`, `strikethroughStyle`, `underlineStyle`, `highlightStyle`, `codeStyle`, `linkStyle`, and `linkHoverStyle` now merge onto their built-in defaults (matching headings and scripts), changing only the properties they set. Precedence is per property (style option → color option → built-in default), and `strikethroughThickness` applies unless `strikethroughStyle` sets `decorationThickness`. For `linkStyle`, `strikethroughStyle`, `underlineStyle`, and `linkHoverStyle`, setting `color` without `decorationColor` also recolors the decoration line (an explicit `linkStyle.decorationColor` wins over a hover `color`).
 
-Code spans now follow CommonMark (§6.1). A code span is one unit from its opening backtick run to the next run of the same length, and everything inside is literal. Strings that relied on the old behavior render differently: (#18)
+### Migration
 
-* **Backslashes inside code are literal:** `` `\*` `` shows `\*` (was: `*`), and `` `foo\`bar` `` is the code `foo\` followed by ``bar` `` (was: the code ``foo`bar``). To show a backtick inside code, use a longer run around it: ``` ``a`b`` ``` shows ``a`b``.
-* **Backtick runs:** a run of n backticks closes only at a run of exactly n. ``` ``foo`bar`` ``` is the code ``foo`bar`` (was: `foo`, the code `bar` and a stray backtick). A run with no closer is literal as a whole, so ```` ```foo`` ```` stays literal.
-* **Nothing forms inside code:** links, formatting markers and `{key}` placeholders inside a code span are literal text. `` `[a](u)` `` is code, not a link, and `` `{icon}` `` shows `{icon}`.
-* **Code spans bind more tightly than links:** in ``[foo`](/uri)` ``, the code span wins and no link forms.
-* **Spaces and line breaks in `Textf`:** one space is stripped from each side when both are present (`` ` a ` `` shows `a`), and line breaks inside a code span render as spaces. A fenced block such as ```` ```⏎code⏎``` ```` therefore renders as one inline code span. `TextfEditingController` keeps showing the source, and its code spans never cross a newline.
-* **Block lines:** a code span never crosses an ATX heading or a thematic-break line.
-* `stripFormatting` returns a code span's content as `Textf` displays it.
+When upgrading from 2.x, check for these patterns in your strings and `TextfOptions`:
+
+* **Removing a link underline or code chip background:** pass `linkStyle: TextStyle(decoration: TextDecoration.none)` to drop the link underline, and `codeStyle: TextStyle(backgroundColor: Color(0x00000000))` to drop the code chip background. Previously, setting `linkStyle` or `codeStyle` without those properties dropped them automatically.
+* **Non-bold headings:** override per level via `TextfOptions`, for example `h1Style: TextStyle(fontWeight: FontWeight.w400)`.
+* **Literal backslashes before ASCII punctuation:** double the backslash (`C:\.config` now renders as `C:.config`; write `C:\\.config`).
+* **Multi-word superscripts or subscripts:** replace regular spaces inside `^…^` or `~…~` with a no-break space (`\u00A0`, e.g. `^a\u00A0b^`).
+* **Backticks inside code spans:** wrap with a longer backtick run (``` ``a`b`` ```) instead of backslash-escaping (`` `a\`b` ``).
+* **Link destinations with spaces or unbalanced parentheses:** wrap the destination in angle brackets (`[file](<https://example.com/a b>)`) or escape punctuation with `\` (`[page](https://example.com/\(1\))`).
+* **Cross-character emphasis or cross-paragraph markers:** match delimiter characters (`_foo*` → `*foo*` or `_foo_`) and close/reopen formatting around blank lines, headings, or thematic breaks.
 
 ### Fixed
 

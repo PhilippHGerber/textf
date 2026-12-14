@@ -1,6 +1,6 @@
 # Textf + FlexColorScheme on `material_ui`
 
-A workspace-only example (not published) showing how `textf` 2.0 picks up brand colors in an app
+A workspace-only example (not published) showing how `textf` picks up brand colors in an app
 built on [`material_ui`](https://pub.dev/packages/material_ui) `^1.0.0` and
 [`flex_color_scheme`](https://pub.dev/packages/flex_color_scheme) `^9.0.0`.
 

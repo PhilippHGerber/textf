@@ -64,14 +64,14 @@ class BasicFormattingTab extends StatelessWidget {
         SizedBox(height: 8),
         ExampleCard(
           title: 'Superscript',
-          description: 'Markers: ^',
+          description: 'Markers: ^ (no whitespace inside)',
           code: 'E = mc^2^ or a^log~a~b^ or Task^✅^',
           child: Textf('E = mc^2^ or a^log~a~b^ or Task^✅^'),
         ),
         SizedBox(height: 8),
         ExampleCard(
           title: 'Subscript',
-          description: 'Markers: ~',
+          description: 'Markers: ~ (no whitespace inside)',
           code: 'H~2~O and hot~🔥~',
           child: Textf('H~2~O and hot~🔥~'),
         ),

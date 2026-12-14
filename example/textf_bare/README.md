@@ -1,6 +1,6 @@
 # Textf in a bare `WidgetsApp`
 
-A workspace-only example (not published) showing `textf` 2.0 with no design system at all: the
+A workspace-only example (not published) showing `textf` with no design system at all: the
 app depends only on `flutter` and `textf`, imports only `package:flutter/widgets.dart`, and has no
 `Theme`, `MaterialApp` or `CupertinoApp`.
 

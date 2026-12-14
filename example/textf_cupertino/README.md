@@ -1,6 +1,6 @@
 # Textf on Cupertino
 
-A workspace-only example (not published) showing `textf` 2.0 in a Cupertino app, on the
+A workspace-only example (not published) showing `textf` in a Cupertino app, on the
 standalone [`cupertino_ui`](https://pub.dev/packages/cupertino_ui) `^1.0.0` package and on the
 SDK's `package:flutter/cupertino.dart`.
 

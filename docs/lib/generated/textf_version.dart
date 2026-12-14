@@ -4,4 +4,4 @@
 // root textf pubspec.yaml.
 
 /// The version of the `textf` package this documentation site is built against.
-const String textfVersion = '2.1.0';
+const String textfVersion = '3.0.0';

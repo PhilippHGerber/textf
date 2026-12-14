@@ -9,6 +9,8 @@ Inline Markdown-like formatting for Flutter — as drop-in replacements for `Tex
 
 ---
 
+> ⚠️ **Upgrading from 2.x?** Textf 3.0 aligns emphasis (`*`/`_`), code spans, link destinations, backslash escapes, and block boundaries with CommonMark, disallows whitespace inside `^super^`/`~sub~`, merges `TextfOptions` style options onto built-in defaults, and makes headings bold by default. See [CHANGELOG.md](CHANGELOG.md#300) for the full breaking changes and migration guide.
+>
 > ⚠️ **Upgrading from 1.x?** Textf 2.0 no longer reads your app's `Theme`. Links now default to a fixed `#1A73E8` blue, and code chips to a faint tint of the text color, in every app: Material, `material_ui`, Cupertino or a bare `WidgetsApp`. To keep using your theme's colors, pass them to `TextfOptions` once in `MaterialApp.builder`. See [Theming](#theming).
 >
 > ⚠️ **Upgrading from 1.1.x?** Version 1.2.0 introduces strict flanking rules for formatting markers. Markers with surrounding whitespace — such as `* spaced *` — no longer trigger formatting. Update these to `*not-spaced*`. See [Flanking Rules](#flanking-rules) for details.
@@ -229,7 +231,7 @@ Textf('**_`three levels`_**')             // ⚠️ third level renders as liter
 
 ### Malformed or Unclosed Markers
 
-Textf is forgiving. If a marker has no matching closer, it renders as plain text — it never crashes, and the rest of the string continues to format normally.
+Textf is forgiving. If a marker has no matching closer, it renders as plain text — it never crashes, and the rest of the string continues to format normally. Inline constructs (formatting markers, code spans, and links) also end at blank lines, ATX headings, and thematic breaks, so an unclosed marker never bleeds into the next paragraph or heading.
 
 ```dart
 Textf('**unclosed and *italic*')
