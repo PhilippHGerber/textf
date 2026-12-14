@@ -195,17 +195,19 @@ Both `Textf` and `TextfEditingController` use the same syntax:
 
 ### Flanking Rules
 
-Formatting markers follow CommonMark's flanking rules:
+Formatting markers follow CommonMark's flanking rules (§6.2), evaluated over each whole delimiter run for `*` and `_`:
 
 - An opener must not be followed by whitespace, and a closer must not be preceded by whitespace.
 - A marker next to punctuation counts only if the character on its other side is whitespace or punctuation. Two footnote asterisks such as `Price*, shipping*` therefore stay literal.
 - Underscores (`_`, `__`, `___`) never format inside a word, so `file_name_x` and `snake_case` keep their underscores. `*`, `~` and `^` still work inside words: `un*frigging*believable`, `H~2~O`, `x^2^`.
+- `*` pairs only with `*` and `_` pairs only with `_` (`_foo*` stays literal). Shared and uneven runs follow CommonMark's delimiter-run and multiple-of-3 rules, and unused delimiters stay literal (`*foo**` renders *foo* followed by `*`).
 
 ```
-*italic*      ✅    * italic *          ❌
-**bold**      ✅    ** bold **          ❌
-(**bold**)    ✅    Price*, shipping*   ❌ stays literal
-_italic_      ✅    file_name_x         ❌ stays literal
+*italic*              ✅    * italic *          ❌
+**bold**              ✅    ** bold **          ❌
+(**bold**)            ✅    Price*, shipping*   ❌ stays literal
+_italic_              ✅    file_name_x         ❌ stays literal
+**Note: *important*** ✅    _foo*               ❌ stays literal
 ```
 
 This prevents accidental formatting of bullet points (`* Item`), math expressions (`2 * 3`), footnotes and identifiers.
@@ -214,10 +216,12 @@ This prevents accidental formatting of bullet points (`* Item`), math expression
 
 ### Nesting
 
-Up to **2 levels** of nesting are supported. A third level renders as plain text — it never crashes or corrupts the surrounding output.
+Up to **2 levels** of nesting are supported. Pairs cut from the same opening run and the same closing run collapse into a single level (`***x***`, `****x****`, and `_____x_____` each count as one level; `boldItalicStyle` applies when one level is both bold and italic, while separately opened or closed pairs like `**a *b***` combine `boldStyle` and `italicStyle`). A third level renders as plain text — it never crashes or corrupts the surrounding output.
 
 ```dart
 Textf('**Bold with _italic_ inside.**')   // ✅ two levels — works
+Textf('**Note: *important***')            // ✅ two levels — boldStyle + italicStyle
+Textf('***bold and italic***')            // ✅ one level  — boldItalicStyle
 Textf('**_`three levels`_**')             // ⚠️ third level renders as literal `three levels`
 ```
 

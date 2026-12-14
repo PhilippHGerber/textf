@@ -409,11 +409,10 @@ void main() {
         expect(spans[6].text, '_'); // closing italic marker
       });
 
-      test('overlapping markers (cross-nesting) render as unpaired plain text', () {
-        // **_text**_ — ** wants to pair at [0,3], _ wants to pair at [1,4].
-        // These overlap; pair validation rejects both pairs.
-        // All markers are unpaired → rendered as literal characters.
-        const input = '**_text**_';
+      test('overlapping extension and emphasis markers (cross-nesting) render as plain text', () {
+        // ~~**text~~** — ~~ wants to pair at [0,3], ** wants to pair at [1,4].
+        // Extension markers still drop overlapping pairs until ticket 03.
+        const input = '~~**text~~**';
         final spans = builder.build(input, const TextStyle(), resolver);
 
         final allText = spans.whereType<TextSpan>().map((s) => s.text ?? '').join();
@@ -421,8 +420,21 @@ void main() {
         expect(cursorSlots(spans), input.length);
         for (final span in spans.whereType<TextSpan>()) {
           expect(span.style?.fontWeight, isNot(FontWeight.bold));
-          expect(span.style?.fontStyle, isNot(FontStyle.italic));
+          expect(span.style?.decoration, isNot(TextDecoration.lineThrough));
         }
+      });
+
+      test('overlapping * and _ follows CommonMark first-closing-wins', () {
+        // **_text**_ — ** closes first, discarding the intervening _; trailing _ stays literal.
+        const input = '**_text**_';
+        final spans = builder.build(input, const TextStyle(), resolver);
+
+        final allText = spans.whereType<TextSpan>().map((s) => s.text ?? '').join();
+        expect(allText, input);
+        expect(cursorSlots(spans), input.length);
+        final boldSpan = spans.whereType<TextSpan>().firstWhere((s) => s.text == '_text');
+        expect(boldSpan.style?.fontWeight, FontWeight.bold);
+        expect(boldSpan.style?.fontStyle, isNot(FontStyle.italic));
       });
 
       test('nested bold+italic inside link text — stack pop order correct', () {

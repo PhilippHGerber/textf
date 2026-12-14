@@ -169,9 +169,9 @@ void main() {
     // -------------------------------------------------------------------------
 
     group('improper nesting', () {
-      test('overlapping markers are both rejected', () {
-        // **bold *and italic** is wrong*
-        expect(resolvedPairs('**bold *and italic** is wrong*'), isEmpty);
+      test('overlapping * and _ pairs follow CommonMark first-closing-wins', () {
+        // *foo _bar* baz_ — * closes first, discarding the intervening _.
+        expect(resolvedPairs('*foo _bar* baz_'), {'* -> *'});
       });
 
       test('overlapping markers of different types are both rejected', () {
@@ -253,54 +253,33 @@ void main() {
     });
 
     // -------------------------------------------------------------------------
-    // Delimiter run cutting and legacy per-marker flanking shim
+    // Delimiter run cutting and extension shim
     // -------------------------------------------------------------------------
 
-    group('delimiter run cutting shim', () {
-      test(
-        'a****b cuts into *** (canOpen=false, canClose=true) and * (canOpen=true, canClose=false)',
-        () {
-          final rawTokens = tokenizer.tokenize('a****b');
-          expect(rawTokens.whereType<DelimiterRunToken>().single.length, 4);
+    group('delimiter run resolution', () {
+      test('unpaired * and _ runs emit literal TextTokens without splitting', () {
+        final starRaw = tokenizer.tokenize('a****b');
+        expect(starRaw.whereType<DelimiterRunToken>().single.length, 4);
+        final starResult = PairValidator.identifyPairs(starRaw);
+        expect(starResult.pairs, isEmpty);
+        expect(starResult.tokens.whereType<FormatMarkerToken>(), isEmpty);
+        expect(
+          starResult.tokens.whereType<TextToken>().map((t) => t.value).join(),
+          'a****b',
+        );
 
-          final (:tokens, pairs: _) = PairValidator.identifyPairs(rawTokens);
-          final markers = tokens.whereType<FormatMarkerToken>().toList();
-          expect(markers, hasLength(2));
-
-          expect(markers.first.markerType, FormatMarkerType.boldItalic);
-          expect(markers.first.value, '***');
-          expect(markers.first.position, 1);
-          expect(markers.first.canOpen, isFalse);
-          expect(markers.first.canClose, isTrue);
-
-          expect(markers[1].markerType, FormatMarkerType.italic);
-          expect(markers[1].value, '*');
-          expect(markers[1].position, 4);
-          expect(markers[1].canOpen, isTrue);
-          expect(markers[1].canClose, isFalse);
-        },
-      );
-
-      test('foo____bar reproduces legacy per-marker flanking across internal boundary', () {
-        final rawTokens = tokenizer.tokenize('foo____bar');
-        final run = rawTokens.whereType<DelimiterRunToken>().single;
+        final underRaw = tokenizer.tokenize('foo____bar');
+        final run = underRaw.whereType<DelimiterRunToken>().single;
         expect(run.length, 4);
         expect(run.canOpen, isFalse);
         expect(run.canClose, isFalse);
-
-        final (:tokens, pairs: _) = PairValidator.identifyPairs(rawTokens);
-        final markers = tokens.whereType<FormatMarkerToken>().toList();
-        expect(markers, hasLength(2));
-
-        expect(markers.first.markerType, FormatMarkerType.boldItalic);
-        expect(markers.first.value, '___');
-        expect(markers.first.canOpen, isFalse);
-        expect(markers.first.canClose, isTrue);
-
-        expect(markers[1].markerType, FormatMarkerType.italic);
-        expect(markers[1].value, '_');
-        expect(markers[1].canOpen, isTrue);
-        expect(markers[1].canClose, isFalse);
+        final underResult = PairValidator.identifyPairs(underRaw);
+        expect(underResult.pairs, isEmpty);
+        expect(underResult.tokens.whereType<FormatMarkerToken>(), isEmpty);
+        expect(
+          underResult.tokens.whereType<TextToken>().map((t) => t.value).join(),
+          'foo____bar',
+        );
       });
 
       test('odd + and = runs emit ++ / == marker followed by literal TextToken', () {

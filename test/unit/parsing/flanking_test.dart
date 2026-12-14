@@ -1,14 +1,65 @@
 // ignore_for_file: no-magic-number
 
+import 'dart:math' show Random;
+
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:textf/src/core/formatting_utils.dart';
+import 'package:textf/src/editing/textf_span_builder.dart';
 import 'package:textf/src/parsing/textf_parser.dart';
 import 'package:textf/src/styling/textf_style_resolver.dart';
+import 'package:textf/src/widgets/internal/hoverable_link_span.dart';
+import 'package:textf/src/widgets/textf_options_data.dart';
 
-// Flanking as observed through `TextfParser.parse()` (ADR 0009). Each span is
-// rendered as its text wrapped in HTML-like tags for its formatting, and
-// adjacent identical tags are merged, so an expectation reads like
-// CommonMark's HTML output for single-level emphasis.
+// Flanking and CommonMark §6.2 emphasis as observed through `TextfParser.parse()`
+// (ADR 0009, ADR 0011). Each span is rendered as its text wrapped in HTML-like
+// tags for its formatting, and adjacent identical tags are merged.
+
+String _wrapStyle(String text, TextStyle? style) {
+  var piece = text;
+  if (style?.fontFamily == 'monospace') piece = '<code>$piece</code>';
+  if (style?.fontWeight == FontWeight.bold) piece = '<strong>$piece</strong>';
+  if (style?.fontStyle == FontStyle.italic) piece = '<em>$piece</em>';
+  final decoration = style?.decoration;
+  if (decoration != null && decoration.contains(TextDecoration.lineThrough)) {
+    piece = '<del>$piece</del>';
+  }
+  if (decoration != null && decoration.contains(TextDecoration.underline)) {
+    piece = '<u>$piece</u>';
+  }
+  if (style?.backgroundColor != null && style?.fontFamily != 'monospace') {
+    piece = '<mark>$piece</mark>';
+  }
+  return piece;
+}
+
+String _renderSpans(List<InlineSpan> spans, {bool includeUnderline = true}) {
+  final out = StringBuffer();
+  for (final span in spans) {
+    if (span is TextSpan) {
+      final style = includeUnderline
+          ? span.style
+          : span.style?.copyWith(decoration: TextDecoration.none);
+      out.write(_wrapStyle(span.text ?? '', style));
+    } else if (span is WidgetSpan && span.child is HoverableLinkSpan) {
+      final link = span.child as HoverableLinkSpan;
+      final inner = link.initialChildrenSpans.isNotEmpty
+          ? _renderSpans(link.initialChildrenSpans, includeUnderline: false)
+          : _wrapStyle(
+              link.initialPlainText ?? '',
+              link.normalStyle.copyWith(decoration: TextDecoration.none),
+            );
+      out.write('<a href="${link.url}">$inner</a>');
+    } else {
+      fail('unexpected span ${span.runtimeType}');
+    }
+  }
+  var rendered = out.toString();
+  for (final tag in ['em', 'strong', 'del', 'u', 'mark', 'code']) {
+    rendered = rendered.replaceAll('</$tag><$tag>', '');
+  }
+  return rendered;
+}
 
 String _render(String text) {
   final spans = TextfParser().parse(
@@ -16,29 +67,11 @@ String _render(String text) {
     const TextStyle(),
     TextfStyleResolver(options: null),
   );
-  final out = StringBuffer();
-  for (final span in spans) {
-    if (span is! TextSpan) fail('unexpected span ${span.runtimeType}');
-    final style = span.style;
-    var piece = span.text ?? '';
-    if (style?.fontWeight == FontWeight.bold) piece = '<strong>$piece</strong>';
-    if (style?.fontStyle == FontStyle.italic) piece = '<em>$piece</em>';
-    final decoration = style?.decoration;
-    if (decoration != null && decoration.contains(TextDecoration.lineThrough)) {
-      piece = '<del>$piece</del>';
-    }
-    if (decoration != null && decoration.contains(TextDecoration.underline)) {
-      piece = '<u>$piece</u>';
-    }
-    if (style?.backgroundColor != null) piece = '<mark>$piece</mark>';
-    out.write(piece);
-  }
-  var rendered = out.toString();
-  for (final tag in ['em', 'strong', 'del', 'u', 'mark']) {
-    rendered = rendered.replaceAll('</$tag><$tag>', '');
-  }
-  return rendered;
+  return _renderSpans(spans);
 }
+
+int _cursorSlots(List<InlineSpan> spans) =>
+    spans.fold<int>(0, (sum, s) => sum + (s is TextSpan ? (s.text?.length ?? 0) : 1));
 
 void main() {
   group('footnote asterisks (#13)', () {
@@ -96,41 +129,227 @@ void main() {
     });
   });
 
-  // Delimiter runs longer than one token diverge from CommonMark until
-  // maximal delimiter runs are supported. These pin today's behavior, so that
-  // change shows up as a deliberate edit here.
-  group('known divergences: runs split into several tokens', () {
-    test('****foo**** (CommonMark: <strong><strong>foo</strong></strong>)', () {
-      expect(_render('****foo****'), '****foo****');
-    });
-
+  // Delimiter runs longer than one token for extension markers (~, ^, ++, ==)
+  // still diverge from maximal-run pairing until ticket 03.
+  group('known divergences: extension runs split into several tokens', () {
     test('~~~x~~~', () {
       expect(_render('~~~x~~~'), '~~~x~~~');
     });
   });
 
-  group('known divergences: pairing across marker characters', () {
-    test('_foo* (CommonMark example 367: stays literal)', () {
-      // `_` and `*` are both italic markers and pair with each other.
-      expect(_render('_foo*'), '<em>foo</em>');
+  group('CommonMark §6.2 pairing for * and _', () {
+    test('nested emphasis sharing a closer run (**Note: *important***)', () {
+      expect(
+        _render('**Note: *important***'),
+        '<strong>Note: </strong><em><strong>important</strong></em>',
+      );
+    });
+
+    test('nested emphasis sharing an opener run (***Achtung!* Text**)', () {
+      expect(
+        _render('***Achtung!* Text**'),
+        '<em><strong>Achtung!</strong></em><strong> Text</strong>',
+      );
+    });
+
+    test('unused delimiters stay literal (*foo**)', () {
+      expect(_render('*foo**'), '<em>foo</em>*');
+    });
+
+    test('mismatched delimiter characters stay literal (_foo*)', () {
+      expect(_render('_foo*'), '_foo*');
+    });
+
+    test('adjacent mismatched markers stay literal (*_, __**)', () {
+      expect(_render('*_'), '*_');
+      expect(_render('__**'), '__**');
+    });
+
+    test('runs of 4+ collapse into one styled level (****foo****)', () {
+      expect(_render('****foo****'), '<strong>foo</strong>');
+      expect(_render('____foo____'), '<strong>foo</strong>');
+      expect(_render('_____foo_____'), '<em><strong>foo</strong></em>');
+      expect(_render('****foo***'), '*<em><strong>foo</strong></em>');
+      expect(_render('____foo___'), '_<em><strong>foo</strong></em>');
+    });
+
+    test('boldItalicStyle vs boldStyle + italicStyle', () {
+      const boldColor = Color(0xFFAA0000);
+      const italicColor = Color(0xFF00AA00);
+      const boldItalicColor = Color(0xFF0000AA);
+
+      final resolver = TextfStyleResolver(
+        options: const TextfOptionsData(
+          boldStyle: TextStyle(color: boldColor),
+          italicStyle: TextStyle(color: italicColor),
+          boldItalicStyle: TextStyle(color: boldItalicColor),
+        ),
+      );
+      final parser = TextfParser();
+
+      List<TextSpan> parse(String input) =>
+          parser.parse(input, const TextStyle(), resolver).whereType<TextSpan>().toList();
+
+      // Single collapsed level with both bold and italic uses boldItalicStyle.
+      for (final input in ['***x***', '___x___', '****x***', '____x___', '_____x_____']) {
+        final xSpan = parse(input).firstWhere((s) => s.text == 'x');
+        expect(xSpan.style?.color, boldItalicColor, reason: '$input should use boldItalicStyle');
+        expect(xSpan.style?.fontWeight, FontWeight.bold);
+        expect(xSpan.style?.fontStyle, FontStyle.italic);
+      }
+
+      // Single collapsed level with bold only uses boldStyle (once).
+      for (final input in ['****x****', '____x____', '******x******']) {
+        final xSpan = parse(input).firstWhere((s) => s.text == 'x');
+        expect(xSpan.style?.color, boldColor, reason: '$input should use boldStyle');
+        expect(xSpan.style?.fontWeight, FontWeight.bold);
+        expect(xSpan.style?.fontStyle, isNot(FontStyle.italic));
+      }
+
+      // Separately opened/closed pairs use boldStyle + italicStyle (NOT boldItalicStyle).
+      for (final input in ['**a *x***', '***x* a**', '**Note: *x***']) {
+        final xSpan = parse(input).firstWhere((s) => s.text == 'x');
+        expect(
+          xSpan.style?.color,
+          italicColor,
+          reason: '$input should merge italicStyle over boldStyle, not use boldItalicStyle',
+        );
+        expect(xSpan.style?.fontWeight, FontWeight.bold);
+        expect(xSpan.style?.fontStyle, FontStyle.italic);
+      }
+    });
+
+    test('editor styles the same characters and preserves 1:1 cursor slots for ticket table', () {
+      final builder = TextfSpanBuilder();
+      final resolver = TextfStyleResolver(options: null);
+
+      final cases = <(String, String, FontWeight?, FontStyle?)>[
+        ('**Note: *important***', 'Note: ', FontWeight.bold, null),
+        ('**Note: *important***', 'important', FontWeight.bold, FontStyle.italic),
+        ('***Achtung!* Text**', 'Achtung!', FontWeight.bold, FontStyle.italic),
+        ('***Achtung!* Text**', ' Text', FontWeight.bold, null),
+        ('*foo**', 'foo', null, FontStyle.italic),
+        ('_foo*', '_foo*', null, null),
+        ('*_', '*_', null, null),
+        ('__**', '__**', null, null),
+      ];
+
+      for (final (input, target, expectedWeight, expectedStyle) in cases) {
+        final spans = builder.build(input, const TextStyle(), resolver);
+        expect(_cursorSlots(spans), input.length, reason: 'cursor slots for $input');
+        expect(
+          spans.whereType<TextSpan>().map((s) => s.text ?? '').join(),
+          input,
+          reason: 'verbatim text for $input',
+        );
+        final targetSpan = spans.whereType<TextSpan>().firstWhere(
+          (s) => (s.text ?? '').contains(target),
+        );
+        expect(targetSpan.style?.fontWeight, expectedWeight, reason: 'weight of $target in $input');
+        expect(targetSpan.style?.fontStyle, expectedStyle, reason: 'style of $target in $input');
+      }
     });
   });
 
-  // CommonMark 0.31 §6.2 examples, by spec example number. Only examples with
-  // single-level emphasis are transcribed; excluded and why:
-  // - nested emphasis the flat rendering can't express: 371, 375, 391,
-  //   395-397, 401, 408-421, 426-435, 463, 465, 471-474
-  // - links: 406, 424, 475, 476; raw HTML and autolinks: 477-479, 482, 483
-  // - runs of four or more, the rule of 3 and unbalanced runs
-  //   (not yet supported): 423, 437, 439-461, 466-468, 470
-  // - code spans inside emphasis: 480, 481
-  // - `_` pairing with `*`, pinned above as a known divergence: 367
+  group('no character loss on generated * and _ inputs', () {
+    test(
+      'every non-marker char and unused delimiter survives in Textf, stripFormatting, and editor',
+      () {
+        final parser = TextfParser();
+        final builder = TextfSpanBuilder();
+        final resolver = TextfStyleResolver(options: null);
+        final rng = Random(42);
+        const atoms = ['*', '**', '***', '****', '_', '__', '___', '____', 'a', ' ', '.', '(', ')'];
+
+        // Systematic short edge cases + 300 pseudo-random inline strings.
+        // Prefix with `x ` on generated strings so a standalone `***` / `___`
+        // line is not tokenized as a CommonMark thematic break.
+        final inputs = <String>[
+          '*',
+          '**',
+          'x ***',
+          'x ****',
+          '_',
+          '__',
+          'x ___',
+          'x ____',
+          '*_',
+          '_*',
+          '__**',
+          '**__',
+          '***___',
+          '*a*',
+          '**a*',
+          '*a**',
+          '***a**',
+          '**a***',
+          '****a***',
+          '***a****',
+          '*a**b***c****',
+          '_a__b___c____',
+          '*a_b*c_d*',
+          '**a *b **c* d**',
+        ];
+        for (int n = 0; n < 300; n++) {
+          final len = rng.nextInt(12) + 2;
+          final buf = StringBuffer('x');
+          for (int k = 0; k < len; k++) {
+            buf.write(atoms[rng.nextInt(atoms.length)]);
+          }
+          inputs.add(buf.toString());
+        }
+
+        for (final input in inputs) {
+          final parsedSpans = parser.parse(input, const TextStyle(), resolver);
+          final parsedText = parsedSpans.whereType<TextSpan>().map((s) => s.text ?? '').join();
+          final stripped = FormattingUtils.stripFormatting(input);
+
+          // stripFormatting must match TextfParser's visible text exactly.
+          expect(stripped, parsedText, reason: 'stripFormatting mismatch for "$input"');
+
+          // Every non-delimiter character must be preserved in order.
+          final nonDelimsIn = input.replaceAll(RegExp('[*_]'), '');
+          final nonDelimsOut = parsedText.replaceAll(RegExp('[*_]'), '');
+          expect(nonDelimsOut, nonDelimsIn, reason: 'non-delimiter char lost for "$input"');
+
+          // Output can never be longer than input, and every character removed
+          // must be a paired `*` or `_` (so the count of removed `*` and `_` is even).
+          final starsRemoved = '*'.allMatches(input).length - '*'.allMatches(parsedText).length;
+          final undersRemoved = '_'.allMatches(input).length - '_'.allMatches(parsedText).length;
+          expect(starsRemoved, greaterThanOrEqualTo(0), reason: 'stars gained for "$input"');
+          expect(starsRemoved.isEven, isTrue, reason: 'odd stars removed for "$input"');
+          expect(undersRemoved, greaterThanOrEqualTo(0), reason: 'underscores gained for "$input"');
+          expect(undersRemoved.isEven, isTrue, reason: 'odd underscores removed for "$input"');
+
+          // Editor must preserve every character verbatim and 1:1 cursor slots.
+          final editorSpans = builder.build(input, const TextStyle(), resolver);
+          expect(_cursorSlots(editorSpans), input.length, reason: 'cursor slots for "$input"');
+          expect(
+            editorSpans.whereType<TextSpan>().map((s) => s.text ?? '').join(),
+            input,
+            reason: 'editor verbatim text for "$input"',
+          );
+        }
+      },
+    );
+  });
+
+  // CommonMark 0.31.2 §6.2 examples (352–483), by spec example number.
+  // Every example within textf's supported subset is tested here:
+  // - Excluded (out-of-scope constructs): raw HTML (477–479) and autolinks (482–483).
+  // - Two-level nesting limit divergences (420, 434) are tested in their own group below.
+  // - Runs of 4+ cut from the same opening and closing runs (419, 466–468, 470)
+  //   collapse into one styled level in textf (ADR 0011).
   group('CommonMark §6.2 conformance', () {
     const cases = <(int, String, String)>[
       (352, '*foo bar*', '<em>foo bar</em>'),
       (353, 'a * foo bar*', 'a * foo bar*'),
       (354, 'a*"foo"*', 'a*"foo"*'),
       (355, '*\u00A0a\u00A0*', '*\u00A0a\u00A0*'),
+      (356, r'*$*alpha.', r'*$*alpha.'),
+      (356, '*£*bravo.', '*£*bravo.'),
+      (356, '*€*charlie.', '*€*charlie.'),
+      (356, '*\u{1E2FF}*delta.', '*\u{1E2FF}*delta.'),
       (357, 'foo*bar*', 'foo<em>bar</em>'),
       (358, '5*6*78', '5<em>6</em>78'),
       (359, '_foo bar_', '<em>foo bar</em>'),
@@ -141,12 +360,15 @@ void main() {
       (364, 'пристаням_стремятся_', 'пристаням_стремятся_'),
       (365, 'aa_"bb"_cc', 'aa_"bb"_cc'),
       (366, 'foo-_(bar)_', 'foo-<em>(bar)</em>'),
+      (367, '_foo*', '_foo*'),
       (368, '*foo bar *', '*foo bar *'),
       (369, '*foo bar\n*', '*foo bar\n*'),
       (370, '*(*foo)', '*(*foo)'),
+      (371, '*(*foo*)*', '<em>(foo)</em>'),
       (372, '*foo*bar', '<em>foo</em>bar'),
       (373, '_foo bar _', '_foo bar _'),
       (374, '_(_foo)', '_(_foo)'),
+      (375, '_(_foo_)_', '<em>(foo)</em>'),
       (376, '_foo_bar', '_foo_bar'),
       (377, '_пристаням_стремятся', '_пристаням_стремятся'),
       (378, '_foo_bar_baz_', '<em>foo_bar_baz</em>'),
@@ -162,28 +384,116 @@ void main() {
       (388, 'foo__bar__', 'foo__bar__'),
       (389, '5__6__78', '5__6__78'),
       (390, 'пристаням__стремятся__', 'пристаням__стремятся__'),
+      (391, '__foo, __bar__, baz__', '<strong>foo, bar, baz</strong>'),
       (392, 'foo-__(bar)__', 'foo-<strong>(bar)</strong>'),
       (393, '**foo bar **', '**foo bar **'),
       (394, '**(**foo)', '**(**foo)'),
+      (395, '*(**foo**)*', '<em>(<strong>foo</strong>)</em>'),
+      (
+        396,
+        '**Gomphocarpus (*Gomphocarpus physocarpus*, syn.\n*Asclepias physocarpa*)**',
+        '<strong>Gomphocarpus (</strong><em><strong>Gomphocarpus physocarpus</strong></em><strong>, syn.\n</strong><em><strong>Asclepias physocarpa</strong></em><strong>)</strong>',
+      ),
+      (
+        397,
+        '**foo "*bar*" foo**',
+        '<strong>foo "</strong><em><strong>bar</strong></em><strong>" foo</strong>',
+      ),
       (398, '**foo**bar', '<strong>foo</strong>bar'),
       (399, '__foo bar __', '__foo bar __'),
       (400, '__(__foo)', '__(__foo)'),
+      (401, '_(__foo__)_', '<em>(<strong>foo</strong>)</em>'),
       (402, '__foo__bar', '__foo__bar'),
       (403, '__пристаням__стремятся', '__пристаням__стремятся'),
       (404, '__foo__bar__baz__', '<strong>foo__bar__baz</strong>'),
       (405, '__(bar)__.', '<strong>(bar)</strong>.'),
+      (406, '*foo [bar](/url)*', '<em>foo </em><a href="/url"><em>bar</em></a>'),
       (407, '*foo\nbar*', '<em>foo\nbar</em>'),
+      (408, '_foo __bar__ baz_', '<em>foo <strong>bar</strong> baz</em>'),
+      (409, '_foo _bar_ baz_', '<em>foo bar baz</em>'),
+      (410, '__foo_ bar_', '<em>foo bar</em>'),
+      (411, '*foo *bar**', '<em>foo bar</em>'),
+      (412, '*foo **bar** baz*', '<em>foo <strong>bar</strong> baz</em>'),
+      (413, '*foo**bar**baz*', '<em>foo<strong>bar</strong>baz</em>'),
+      (414, '*foo**bar*', '<em>foo**bar</em>'),
+      (415, '***foo** bar*', '<em><strong>foo</strong> bar</em>'),
+      (416, '*foo **bar***', '<em>foo <strong>bar</strong></em>'),
+      (417, '*foo**bar***', '<em>foo<strong>bar</strong></em>'),
+      (418, 'foo***bar***baz', 'foo<em><strong>bar</strong></em>baz'),
+      (419, 'foo******bar*********baz', 'foo<strong>bar</strong>***baz'),
+      (421, '*foo [*bar*](/url)*', '<em>foo </em><a href="/url"><em>bar</em></a>'),
       (422, '** is not an empty emphasis', '** is not an empty emphasis'),
+      (423, '**** is not an empty strong emphasis', '**** is not an empty strong emphasis'),
+      (424, '**foo [bar](/url)**', '<strong>foo </strong><a href="/url"><strong>bar</strong></a>'),
       (425, '**foo\nbar**', '<strong>foo\nbar</strong>'),
+      (
+        426,
+        '__foo _bar_ baz__',
+        '<strong>foo </strong><em><strong>bar</strong></em><strong> baz</strong>',
+      ),
+      (427, '__foo __bar__ baz__', '<strong>foo bar baz</strong>'),
+      (428, '____foo__ bar__', '<strong>foo bar</strong>'),
+      (429, '**foo **bar****', '<strong>foo bar</strong>'),
+      (
+        430,
+        '**foo *bar* baz**',
+        '<strong>foo </strong><em><strong>bar</strong></em><strong> baz</strong>',
+      ),
+      (
+        431,
+        '**foo*bar*baz**',
+        '<strong>foo</strong><em><strong>bar</strong></em><strong>baz</strong>',
+      ),
+      (432, '***foo* bar**', '<em><strong>foo</strong></em><strong> bar</strong>'),
+      (433, '**foo *bar***', '<strong>foo </strong><em><strong>bar</strong></em>'),
+      (
+        435,
+        '**foo [*bar*](/url)**',
+        '<strong>foo </strong><a href="/url"><em><strong>bar</strong></em></a>',
+      ),
       (436, '__ is not an empty emphasis', '__ is not an empty emphasis'),
+      (437, '____ is not an empty strong emphasis', '____ is not an empty strong emphasis'),
       (438, 'foo ***', 'foo ***'),
+      (439, r'foo *\**', 'foo <em>*</em>'),
+      (440, 'foo *_*', 'foo <em>_</em>'),
+      (441, 'foo *****', 'foo *****'),
+      (442, r'foo **\***', 'foo <strong>*</strong>'),
+      (443, 'foo **_**', 'foo <strong>_</strong>'),
+      (444, '**foo*', '*<em>foo</em>'),
+      (445, '*foo**', '<em>foo</em>*'),
+      (446, '***foo**', '*<strong>foo</strong>'),
+      (447, '****foo*', '***<em>foo</em>'),
+      (448, '**foo***', '<strong>foo</strong>*'),
+      (449, '*foo****', '<em>foo</em>***'),
+      (450, 'foo ___', 'foo ___'),
+      (451, r'foo _\__', 'foo <em>_</em>'),
+      (452, 'foo _*_', 'foo <em>*</em>'),
+      (453, 'foo _____', 'foo _____'),
+      (454, r'foo __\___', 'foo <strong>_</strong>'),
+      (455, 'foo __*__', 'foo <strong>*</strong>'),
+      (456, '__foo_', '_<em>foo</em>'),
+      (457, '_foo__', '<em>foo</em>_'),
+      (458, '___foo__', '_<strong>foo</strong>'),
+      (459, '____foo_', '___<em>foo</em>'),
+      (460, '__foo___', '<strong>foo</strong>_'),
+      (461, '_foo____', '<em>foo</em>___'),
       (462, '**foo**', '<strong>foo</strong>'),
+      (463, '*_foo_*', '<em>foo</em>'),
       (464, '__foo__', '<strong>foo</strong>'),
+      (465, '_*foo*_', '<em>foo</em>'),
+      (466, '****foo****', '<strong>foo</strong>'),
+      (467, '____foo____', '<strong>foo</strong>'),
+      (468, '******foo******', '<strong>foo</strong>'),
       (469, '***foo***', '<em><strong>foo</strong></em>'),
-      (356, r'*$*alpha.', r'*$*alpha.'),
-      (356, '*£*bravo.', '*£*bravo.'),
-      (356, '*€*charlie.', '*€*charlie.'),
-      (356, '*\u{1E2FF}*delta.', '*\u{1E2FF}*delta.'),
+      (470, '_____foo_____', '<em><strong>foo</strong></em>'),
+      (471, '*foo _bar* baz_', '<em>foo _bar</em> baz_'),
+      (472, '*foo __bar *baz bim__ bam*', '<em>foo <strong>bar *baz bim</strong> bam</em>'),
+      (473, '**foo **bar baz**', '**foo <strong>bar baz</strong>'),
+      (474, '*foo *bar baz*', '*foo <em>bar baz</em>'),
+      (475, '*[bar*](/url)', '*<a href="/url">bar*</a>'),
+      (476, '_foo [bar_](/url)', '_foo <a href="/url">bar_</a>'),
+      (480, '*a `*`*', '<em>a <code>*</code></em>'),
+      (481, '_a `_`_', '<em>a <code>_</code></em>'),
     ];
 
     for (final (number, input, expected) in cases) {
@@ -191,5 +501,23 @@ void main() {
         expect(_render(input), expected);
       });
     }
+  });
+
+  // CommonMark §6.2 examples that differ only because textf caps nesting at
+  // two levels outside-in (TextfLimits.maxNestingDepth == 2).
+  group('CommonMark §6.2 two-level nesting limit', () {
+    test('example 420: third-level *baz* stays literal inside *foo **bar ...** bop*', () {
+      expect(
+        _render('*foo **bar *baz* bim** bop*'),
+        '<em>foo <strong>bar *baz* bim</strong> bop</em>',
+      );
+    });
+
+    test('example 434: third-level **baz** stays literal inside **foo *bar ...* bop**', () {
+      expect(
+        _render('**foo *bar **baz**\nbim* bop**'),
+        '<strong>foo </strong><em><strong>bar **baz**\nbim</strong></em><strong> bop</strong>',
+      );
+    });
   });
 }

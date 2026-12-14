@@ -4,10 +4,12 @@ import '../../models/textf_token.dart';
 
 /// Identifies and validates matching pairs of formatting markers in a token list.
 ///
-/// Cuts [DelimiterRunToken]s into [FormatMarkerToken]s (and any literal
-/// remainder [TextToken]s), then runs per-type pairing and LIFO nesting
-/// validation. Callers receive both the resolved token list and the validated
-/// pair map from a single entry point.
+/// Pairs `*` and `_` [DelimiterRunToken]s according to CommonMark §6.2 (0.31.2)
+/// using a delimiter stack with an `openers_bottom` table so total work stays
+/// O(N). Extension delimiter runs (`~`, `^`, `+`, `=`) are cut and paired with
+/// the legacy per-type stack until ticket 03. Finally, LIFO nesting validation
+/// enforces proper nesting across all marker types and caps depth at
+/// [TextfLimits.maxNestingDepth] outside-in.
 ///
 /// Code spans need no pass of their own: the tokenizer emits each as an
 /// opener, one literal content token and a closer, so no other pair can sit
@@ -16,6 +18,11 @@ class PairValidator {
   static const int _maxDepth = TextfLimits.maxNestingDepth;
   static const int _tripleLength = 3;
   static const int _doubleLength = 2;
+
+  /// Table size for CommonMark's `openers_bottom` memo:
+  /// 2 characters (`*`, `_`) × 3 length classes (`origLength % 3`) × 2 `canOpen` states.
+  static const int _openersBottomSize = 12;
+  static const int _underscoreKeyOffset = 6;
 
   /// Cuts delimiter runs into formatting markers and identifies matching, valid
   /// pairs of formatting markers.
@@ -32,8 +39,12 @@ class PairValidator {
     List<TextfToken> rawTokens, {
     bool allowNewlineCrossing = true,
   }) {
-    final List<TextfToken> tokens = _expandDelimiterRuns(rawTokens);
     final Map<int, int> pairs = {};
+    final List<TextfToken> tokens = _resolveDelimiterRuns(
+      rawTokens,
+      pairs,
+      allowNewlineCrossing: allowNewlineCrossing,
+    );
 
     _identifySimplePairs(tokens, pairs, allowNewlineCrossing: allowNewlineCrossing);
 
@@ -41,55 +52,238 @@ class PairValidator {
   }
 
   // -------------------------------------------------------------------------
-  // Pass 0 (shim): cut DelimiterRunTokens with legacy greedy split & flanking
+  // Pass 0: CommonMark §6.2 pairing for `*` and `_` + legacy cut for others
   // -------------------------------------------------------------------------
 
-  static List<TextfToken> _expandDelimiterRuns(List<TextfToken> rawTokens) {
-    bool hasRun = false;
-    for (final token in rawTokens) {
+  static List<TextfToken> _resolveDelimiterRuns(
+    List<TextfToken> rawTokens,
+    Map<int, int> pairs, {
+    required bool allowNewlineCrossing,
+  }) {
+    final List<_DelimNode> emphNodes = [];
+    bool hasAnyRun = false;
+
+    for (int i = 0; i < rawTokens.length; i++) {
+      final token = rawTokens[i];
       if (token is DelimiterRunToken) {
-        hasRun = true;
-        break;
+        hasAnyRun = true;
+        if (token.charCode == kAsterisk || token.charCode == kUnderscore) {
+          final node = _DelimNode(rawIndex: i, run: token);
+          if (emphNodes.isNotEmpty) {
+            final prev = emphNodes.last..next = node;
+            node.prev = prev;
+          }
+          emphNodes.add(node);
+        }
       }
     }
-    if (!hasRun) return rawTokens;
+
+    if (!hasAnyRun) return rawTokens;
+
+    final List<_EmphPair> emphPairs = emphNodes.length >= _doubleLength
+        ? _pairEmphasisRuns(
+            rawTokens,
+            emphNodes.first,
+            allowNewlineCrossing: allowNewlineCrossing,
+          )
+        : const [];
 
     final resolved = <TextfToken>[];
-    for (final token in rawTokens) {
+    int emphIdx = 0;
+
+    for (int i = 0; i < rawTokens.length; i++) {
+      final token = rawTokens[i];
       if (token is DelimiterRunToken) {
-        _cutLegacyRun(token, resolved);
+        if (token.charCode == kAsterisk || token.charCode == kUnderscore) {
+          _emitEmphasisNode(emphNodes[emphIdx], resolved);
+          emphIdx++;
+        } else {
+          _cutLegacyExtensionRun(token, resolved);
+        }
       } else {
         resolved.add(token);
       }
     }
+
+    for (final pair in emphPairs) {
+      pairs[pair.openerTokenIndex] = pair.closerTokenIndex;
+      pairs[pair.closerTokenIndex] = pair.openerTokenIndex;
+    }
+
     return resolved;
   }
 
-  static void _cutLegacyRun(DelimiterRunToken run, List<TextfToken> out) {
+  /// Runs CommonMark §6.2 `process_emphasis` on the doubly-linked list of
+  /// `*` and `_` delimiter runs starting at [head].
+  ///
+  /// Consecutive pairs cut from the same opening run and the same closing run
+  /// collapse into a single [_EmphPair] so they occupy one nesting level.
+  static List<_EmphPair> _pairEmphasisRuns(
+    List<TextfToken> rawTokens,
+    _DelimNode head, {
+    required bool allowNewlineCrossing,
+  }) {
+    final List<int>? nlPrefix = allowNewlineCrossing ? null : _buildNewlinePrefixSum(rawTokens);
+    // Stores the rawIndex lower bound per (char, origLength % 3, closer.canOpen).
+    // Using rawIndex instead of node pointers stays valid even if an intervening
+    // node is removed by a later outer match.
+    final openersBottom = List<int>.filled(_openersBottomSize, -1);
+    final emphPairs = <_EmphPair>[];
+
+    _DelimNode? closer = head;
+    while (closer != null) {
+      if (!closer.run.canClose) {
+        closer = closer.next;
+        continue;
+      }
+
+      final int closerChar = closer.run.charCode;
+      final int closerOrigLen = closer.run.length;
+      final bool closerCanOpen = closer.run.canOpen;
+      final int bottomKey =
+          (closerChar == kAsterisk ? 0 : _underscoreKeyOffset) +
+          (closerOrigLen % _tripleLength) * _doubleLength +
+          (closerCanOpen ? 1 : 0);
+      final int bottomRawIndex = openersBottom[bottomKey];
+
+      _DelimNode? opener = closer.prev;
+      _DelimNode? matchedOpener;
+
+      while (opener != null && opener.rawIndex > bottomRawIndex) {
+        if (nlPrefix != null && nlPrefix[closer.rawIndex] > nlPrefix[opener.rawIndex]) {
+          break;
+        }
+
+        if (opener.run.charCode == closerChar && opener.run.canOpen) {
+          final bool isOddMatch =
+              (closerCanOpen || opener.run.canClose) &&
+              closerOrigLen % _tripleLength != 0 &&
+              (opener.run.length + closerOrigLen) % _tripleLength == 0;
+          if (!isOddMatch) {
+            matchedOpener = opener;
+            break;
+          }
+        }
+        opener = opener.prev;
+      }
+
+      if (matchedOpener != null) {
+        final int useDelims =
+            matchedOpener.remaining >= _doubleLength && closer.remaining >= _doubleLength
+            ? _doubleLength
+            : 1;
+
+        matchedOpener.remaining -= useDelims;
+        closer.remaining -= useDelims;
+
+        final _EmphPair? prevPair = closer.closedPairs?.lastOrNull;
+        if (prevPair != null && identical(prevPair.openerNode, matchedOpener)) {
+          prevPair.count += useDelims;
+          if (useDelims == _doubleLength) {
+            prevPair.hasBold = true;
+          } else {
+            prevPair.hasItalic = true;
+          }
+        } else {
+          final pair = _EmphPair(
+            openerNode: matchedOpener,
+            closerNode: closer,
+            count: useDelims,
+            hasBold: useDelims == _doubleLength,
+            hasItalic: useDelims == 1,
+          );
+          (matchedOpener.openedPairs ??= []).add(pair);
+          (closer.closedPairs ??= []).add(pair);
+          emphPairs.add(pair);
+        }
+
+        // Remove all delimiters strictly between matchedOpener and closer.
+        matchedOpener.next = closer;
+        closer.prev = matchedOpener;
+
+        if (matchedOpener.remaining == 0) {
+          _removeNode(matchedOpener);
+        }
+
+        if (closer.remaining == 0) {
+          final _DelimNode? next = closer.next;
+          _removeNode(closer);
+          closer = next;
+        }
+      } else {
+        openersBottom[bottomKey] = closer.rawIndex - 1;
+        final _DelimNode? next = closer.next;
+        if (!closerCanOpen) {
+          _removeNode(closer);
+        }
+        closer = next;
+      }
+    }
+
+    return emphPairs;
+  }
+
+  static void _removeNode(_DelimNode node) {
+    final _DelimNode? prev = node.prev;
+    final _DelimNode? next = node.next;
+    if (prev != null) prev.next = next;
+    if (next != null) next.prev = prev;
+  }
+
+  /// Emits tokens for a `*` or `_` delimiter run in left-to-right source order:
+  /// 1. Closed pairs (innermost first, consuming from the left of the run).
+  /// 2. Any unused literal remainder characters.
+  /// 3. Opened pairs (outermost first, consuming from the right of the run).
+  static void _emitEmphasisNode(_DelimNode node, List<TextfToken> out) {
+    final String ch = String.fromCharCode(node.run.charCode);
+    int pos = node.run.position;
+
+    final List<_EmphPair>? closed = node.closedPairs;
+    if (closed != null) {
+      for (final pair in closed) {
+        pair.closerTokenIndex = out.length;
+        out.add(
+          FormatMarkerToken(
+            pair.markerType,
+            ch * pair.count,
+            position: pos,
+            length: pair.count,
+            canOpen: false,
+          ),
+        );
+        pos += pair.count;
+      }
+    }
+
+    if (node.remaining > 0) {
+      out.add(TextToken(ch * node.remaining, position: pos, length: node.remaining));
+      pos += node.remaining;
+    }
+
+    final List<_EmphPair>? opened = node.openedPairs;
+    if (opened != null) {
+      for (int j = opened.length - 1; j >= 0; j--) {
+        final pair = opened[j]..openerTokenIndex = out.length;
+        out.add(
+          FormatMarkerToken(
+            pair.markerType,
+            ch * pair.count,
+            position: pos,
+            length: pair.count,
+            canClose: false,
+          ),
+        );
+        pos += pair.count;
+      }
+    }
+  }
+
+  static void _cutLegacyExtensionRun(DelimiterRunToken run, List<TextfToken> out) {
     final int charCode = run.charCode;
     final int runEnd = run.position + run.length;
     int pos = run.position;
 
-    if (charCode == kAsterisk || charCode == kUnderscore) {
-      final bool isStar = charCode == kAsterisk;
-      final String triple = isStar ? '***' : '___';
-      final String doubleMark = isStar ? '**' : '__';
-      final String single = isStar ? '*' : '_';
-
-      while (pos < runEnd) {
-        final int remaining = runEnd - pos;
-        if (remaining >= _tripleLength) {
-          _emitPiece(run, FormatMarkerType.boldItalic, triple, pos, _tripleLength, out);
-          pos += _tripleLength;
-        } else if (remaining == _doubleLength) {
-          _emitPiece(run, FormatMarkerType.bold, doubleMark, pos, _doubleLength, out);
-          pos += _doubleLength;
-        } else {
-          _emitPiece(run, FormatMarkerType.italic, single, pos, 1, out);
-          pos++;
-        }
-      }
-    } else if (charCode == kTilde) {
+    if (charCode == kTilde) {
       while (pos < runEnd) {
         final int remaining = runEnd - pos;
         if (remaining >= _doubleLength) {
@@ -147,15 +341,8 @@ class PairValidator {
       final bool nextIsSpace = isLast && run.nextIsSpace;
       final bool nextIsPunct = !isLast || run.nextIsPunct;
 
-      final bool leftFlanking = !nextIsSpace && (!nextIsPunct || prevIsSpace || prevIsPunct);
-      final bool rightFlanking = !prevIsSpace && (!prevIsPunct || nextIsSpace || nextIsPunct);
-      if (run.charCode == kUnderscore) {
-        canOpen = leftFlanking && (!rightFlanking || prevIsPunct);
-        canClose = rightFlanking && (!leftFlanking || nextIsPunct);
-      } else {
-        canOpen = leftFlanking;
-        canClose = rightFlanking;
-      }
+      canOpen = !nextIsSpace && (!nextIsPunct || prevIsSpace || prevIsPunct);
+      canClose = !prevIsSpace && (!prevIsPunct || nextIsSpace || nextIsPunct);
     }
 
     out.add(
@@ -171,7 +358,7 @@ class PairValidator {
   }
 
   // -------------------------------------------------------------------------
-  // Pass 1: simple per-type stack pairing
+  // Pass 1: simple per-type stack pairing for extension markers and code spans
   // -------------------------------------------------------------------------
 
   static void _identifySimplePairs(
@@ -182,9 +369,6 @@ class PairValidator {
     final List<int>? nlPrefix = allowNewlineCrossing ? null : _buildNewlinePrefixSum(tokens);
 
     final Map<FormatMarkerType, List<int>> openingStacks = {
-      FormatMarkerType.bold: [],
-      FormatMarkerType.italic: [],
-      FormatMarkerType.boldItalic: [],
       FormatMarkerType.strikethrough: [],
       FormatMarkerType.code: [],
       FormatMarkerType.underline: [],
@@ -294,5 +478,51 @@ class PairValidator {
       }
       openingStack.removeRange(openingPos, openingStack.length);
     }
+  }
+}
+
+/// A node in the CommonMark §6.2 delimiter stack representing one `*` or `_`
+/// [DelimiterRunToken] in the raw token stream.
+final class _DelimNode {
+  new({required this.rawIndex, required this.run}) : remaining = run.length;
+
+  final int rawIndex;
+  final DelimiterRunToken run;
+  int remaining;
+
+  _DelimNode? prev;
+  _DelimNode? next;
+
+  /// Pairs opened by this run, recorded inner-to-outer (emitted in reverse).
+  List<_EmphPair>? openedPairs;
+
+  /// Pairs closed by this run, recorded inner-to-outer (emitted in order).
+  List<_EmphPair>? closedPairs;
+}
+
+/// One collapsed emphasis level cut between a single opening run and a single
+/// closing run.
+final class _EmphPair {
+  new({
+    required this.openerNode,
+    required this.closerNode,
+    required this.count,
+    required this.hasBold,
+    required this.hasItalic,
+  });
+
+  final _DelimNode openerNode;
+  final _DelimNode closerNode;
+  int count;
+  bool hasBold;
+  bool hasItalic;
+
+  int openerTokenIndex = -1;
+  int closerTokenIndex = -1;
+
+  FormatMarkerType get markerType {
+    if (hasBold && hasItalic) return FormatMarkerType.boldItalic;
+    if (hasBold) return FormatMarkerType.bold;
+    return FormatMarkerType.italic;
   }
 }
