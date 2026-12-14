@@ -1,6 +1,7 @@
 // ignore_for_file: no-magic-number
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:textf/src/core/constants.dart';
 import 'package:textf/src/models/textf_token.dart';
 import 'package:textf/src/parsing/components/pair_validator.dart';
 import 'package:textf/src/parsing/textf_tokenizer.dart';
@@ -174,8 +175,10 @@ void main() {
         expect(resolvedPairs('*foo _bar* baz_'), {'* -> *'});
       });
 
-      test('overlapping markers of different types are both rejected', () {
-        expect(resolvedPairs('~~strike with **bold~~ inner**'), isEmpty);
+      test('overlapping markers of different types follow first-closing-wins', () {
+        // ~~strike with **bold~~ inner** — ~~ closes first, discarding the intervening **.
+        expect(resolvedPairs('~~strike with **bold~~ inner**'), {'~~ -> ~~'});
+        expect(resolvedPairs('*a ~~b* c~~'), {'* -> *'});
       });
 
       test('correctly nested different markers both survive', () {
@@ -282,20 +285,32 @@ void main() {
         );
       });
 
-      test('odd + and = runs emit ++ / == marker followed by literal TextToken', () {
-        final plusResult = PairValidator.identifyPairs(tokenizer.tokenize('+++a'));
-        expect(plusResult.tokens.first, isA<FormatMarkerToken>());
-        expect((plusResult.tokens.first as FormatMarkerToken).value, '++');
-        expect(plusResult.tokens[1], isA<TextToken>());
-        expect((plusResult.tokens[1] as TextToken).value, '+');
-        expect(plusResult.tokens[1].position, 2);
+      test('wrong-length extension runs emit a single literal TextToken without splitting', () {
+        for (final input in ['+++a', '===a', '~~~a', '^^a', '====', '++++', '~~~~', '^^']) {
+          final result = PairValidator.identifyPairs(tokenizer.tokenize(input));
+          expect(result.pairs, isEmpty, reason: 'no pairs for "$input"');
+          expect(
+            result.tokens.whereType<FormatMarkerToken>(),
+            isEmpty,
+            reason: 'no FormatMarkerToken for "$input"',
+          );
+          expect(
+            result.tokens.whereType<TextToken>().map((t) => t.value).join(),
+            input,
+            reason: 'verbatim text for "$input"',
+          );
+        }
+      });
 
-        final eqResult = PairValidator.identifyPairs(tokenizer.tokenize('===a'));
-        expect(eqResult.tokens.first, isA<FormatMarkerToken>());
-        expect((eqResult.tokens.first as FormatMarkerToken).value, '==');
-        expect(eqResult.tokens[1], isA<TextToken>());
-        expect((eqResult.tokens[1] as TextToken).value, '=');
-        expect(eqResult.tokens[1].position, 2);
+      test('adjacent same-kind delimiter runs never form an empty pair', () {
+        final raw = <TextfToken>[
+          const DelimiterRunToken(kTilde, position: 0, length: 2, canOpen: true, canClose: false),
+          const DelimiterRunToken(kTilde, position: 2, length: 2, canOpen: false, canClose: true),
+        ];
+        final result = PairValidator.identifyPairs(raw);
+        expect(result.pairs, isEmpty);
+        expect(result.tokens.whereType<FormatMarkerToken>(), isEmpty);
+        expect(result.tokens.whereType<TextToken>().map((t) => t.value).join(), '~~~~');
       });
     });
   });

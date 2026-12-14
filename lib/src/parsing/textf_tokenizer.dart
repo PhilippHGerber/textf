@@ -818,10 +818,6 @@ class TextfTokenizer {
       length: runLength,
       canOpen: canOpen,
       canClose: canClose,
-      prevIsSpace: prevIsSpace,
-      prevIsPunct: prevIsPunct,
-      nextIsSpace: nextIsSpace,
-      nextIsPunct: nextIsPunct,
     );
   }
 

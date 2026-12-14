@@ -409,19 +409,17 @@ void main() {
         expect(spans[6].text, '_'); // closing italic marker
       });
 
-      test('overlapping extension and emphasis markers (cross-nesting) render as plain text', () {
-        // ~~**text~~** — ~~ wants to pair at [0,3], ** wants to pair at [1,4].
-        // Extension markers still drop overlapping pairs until ticket 03.
+      test('overlapping extension and emphasis markers follow first-closing-wins', () {
+        // ~~**text~~** — ~~ closes first, discarding the intervening **; trailing ** stays literal.
         const input = '~~**text~~**';
         final spans = builder.build(input, const TextStyle(), resolver);
 
         final allText = spans.whereType<TextSpan>().map((s) => s.text ?? '').join();
         expect(allText, input);
         expect(cursorSlots(spans), input.length);
-        for (final span in spans.whereType<TextSpan>()) {
-          expect(span.style?.fontWeight, isNot(FontWeight.bold));
-          expect(span.style?.decoration, isNot(TextDecoration.lineThrough));
-        }
+        final strikeSpan = spans.whereType<TextSpan>().firstWhere((s) => s.text == '**text');
+        expect(strikeSpan.style?.decoration, TextDecoration.lineThrough);
+        expect(strikeSpan.style?.fontWeight, isNot(FontWeight.bold));
       });
 
       test('overlapping * and _ follows CommonMark first-closing-wins', () {

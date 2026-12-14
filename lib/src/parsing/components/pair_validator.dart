@@ -4,14 +4,20 @@ import '../../models/textf_token.dart';
 
 /// Identifies and validates matching pairs of formatting markers in a token list.
 ///
-/// Pairs `*` and `_` [DelimiterRunToken]s according to CommonMark §6.2 (0.31.2)
-/// using a delimiter stack with an `openers_bottom` table so total work stays
-/// O(N). Extension delimiter runs (`~`, `^`, `+`, `=`) are cut and paired with
-/// the legacy per-type stack until ticket 03. Finally, LIFO nesting validation
-/// enforces proper nesting across all marker types and caps depth at
+/// Pairs all [DelimiterRunToken]s on one unified CommonMark §6.2 delimiter
+/// stack with an `openers_bottom` table so total work stays O(N):
+/// - `*` and `_` follow CommonMark §6.2 (0.31.2), including the multiple-of-3
+///   rule on original run lengths and same-run collapsing.
+/// - Extension markers (`~~`, `~`, `^`, `++`, `==`) pair only at their exact
+///   run length (`2` for `~~`/`++`/`==`, `1` for `~`/`^`); any other length
+///   stays literal as a whole.
+/// - Overlapping pairs across any marker types resolve first-closing-wins, and
+///   empty pairs are never formed.
+///
+/// Finally, LIFO nesting validation caps nesting depth at
 /// [TextfLimits.maxNestingDepth] outside-in.
 ///
-/// Code spans need no pass of their own: the tokenizer emits each as an
+/// Code spans need no delimiter-stack pass: the tokenizer emits each as an
 /// opener, one literal content token and a closer, so no other pair can sit
 /// inside one or cross it.
 class PairValidator {
@@ -19,10 +25,17 @@ class PairValidator {
   static const int _tripleLength = 3;
   static const int _doubleLength = 2;
 
-  /// Table size for CommonMark's `openers_bottom` memo:
-  /// 2 characters (`*`, `_`) × 3 length classes (`origLength % 3`) × 2 `canOpen` states.
-  static const int _openersBottomSize = 12;
+  /// Table size for `openers_bottom` memo:
+  /// - 0..5: `*` (3 length classes `origLength % 3` × 2 `canOpen` states)
+  /// - 6..11: `_` (3 length classes `origLength % 3` × 2 `canOpen` states)
+  /// - 12..16: exact-length extension markers (`~~`, `~`, `^`, `++`, `==`)
+  static const int _openersBottomSize = 17;
   static const int _underscoreKeyOffset = 6;
+  static const int _strikethroughKey = 12;
+  static const int _subscriptKey = 13;
+  static const int _superscriptKey = 14;
+  static const int _underlineKey = 15;
+  static const int _highlightKey = 16;
 
   /// Cuts delimiter runs into formatting markers and identifies matching, valid
   /// pairs of formatting markers.
@@ -46,66 +59,99 @@ class PairValidator {
       allowNewlineCrossing: allowNewlineCrossing,
     );
 
-    _identifySimplePairs(tokens, pairs, allowNewlineCrossing: allowNewlineCrossing);
+    _identifyCodePairs(tokens, pairs, allowNewlineCrossing: allowNewlineCrossing);
 
     return (tokens: tokens, pairs: _validateNesting(tokens, pairs));
   }
 
   // -------------------------------------------------------------------------
-  // Pass 0: CommonMark §6.2 pairing for `*` and `_` + legacy cut for others
+  // Pass 0: Unified delimiter-stack pairing for `*`, `_`, and extensions
   // -------------------------------------------------------------------------
+
+  /// Returns the [FormatMarkerType] for an exact-length extension delimiter
+  /// run, or `null` if the run is not a valid extension delimiter.
+  static FormatMarkerType? _extensionMarkerType(int charCode, int length) {
+    if (charCode == kTilde) {
+      if (length == _doubleLength) return FormatMarkerType.strikethrough;
+      if (length == 1) return FormatMarkerType.subscript;
+      return null;
+    }
+    if (charCode == kCaret && length == 1) return FormatMarkerType.superscript;
+    if (charCode == kPlus && length == _doubleLength) return FormatMarkerType.underline;
+    if (charCode == kEquals && length == _doubleLength) return FormatMarkerType.highlight;
+    return null;
+  }
+
+  static int _extensionBottomKey(FormatMarkerType type) => switch (type) {
+    FormatMarkerType.strikethrough => _strikethroughKey,
+    FormatMarkerType.subscript => _subscriptKey,
+    FormatMarkerType.superscript => _superscriptKey,
+    FormatMarkerType.underline => _underlineKey,
+    FormatMarkerType.highlight => _highlightKey,
+    FormatMarkerType.bold ||
+    FormatMarkerType.italic ||
+    FormatMarkerType.boldItalic ||
+    FormatMarkerType.code => _strikethroughKey,
+  };
 
   static List<TextfToken> _resolveDelimiterRuns(
     List<TextfToken> rawTokens,
     Map<int, int> pairs, {
     required bool allowNewlineCrossing,
   }) {
-    final List<_DelimNode> emphNodes = [];
+    final List<_DelimNode> delimNodes = [];
     bool hasAnyRun = false;
 
     for (int i = 0; i < rawTokens.length; i++) {
       final token = rawTokens[i];
       if (token is DelimiterRunToken) {
         hasAnyRun = true;
-        if (token.charCode == kAsterisk || token.charCode == kUnderscore) {
-          final node = _DelimNode(rawIndex: i, run: token);
-          if (emphNodes.isNotEmpty) {
-            final prev = emphNodes.last..next = node;
+        final bool isEmph = token.charCode == kAsterisk || token.charCode == kUnderscore;
+        final FormatMarkerType? extType = isEmph
+            ? null
+            : _extensionMarkerType(token.charCode, token.length);
+        if (isEmph || extType != null) {
+          final node = _DelimNode(rawIndex: i, run: token, extType: extType);
+          if (delimNodes.isNotEmpty) {
+            final prev = delimNodes.last..next = node;
             node.prev = prev;
           }
-          emphNodes.add(node);
+          delimNodes.add(node);
         }
       }
     }
 
     if (!hasAnyRun) return rawTokens;
 
-    final List<_EmphPair> emphPairs = emphNodes.length >= _doubleLength
-        ? _pairEmphasisRuns(
+    final List<_DelimPair> delimPairs = delimNodes.length >= _doubleLength
+        ? _pairDelimiterRuns(
             rawTokens,
-            emphNodes.first,
+            delimNodes.first,
             allowNewlineCrossing: allowNewlineCrossing,
           )
         : const [];
 
     final resolved = <TextfToken>[];
-    int emphIdx = 0;
+    int delimIdx = 0;
 
     for (int i = 0; i < rawTokens.length; i++) {
       final token = rawTokens[i];
       if (token is DelimiterRunToken) {
-        if (token.charCode == kAsterisk || token.charCode == kUnderscore) {
-          _emitEmphasisNode(emphNodes[emphIdx], resolved);
-          emphIdx++;
+        if (delimIdx < delimNodes.length && delimNodes[delimIdx].rawIndex == i) {
+          _emitDelimNode(delimNodes[delimIdx], resolved);
+          delimIdx++;
         } else {
-          _cutLegacyExtensionRun(token, resolved);
+          final String ch = String.fromCharCode(token.charCode);
+          resolved.add(
+            TextToken(ch * token.length, position: token.position, length: token.length),
+          );
         }
       } else {
         resolved.add(token);
       }
     }
 
-    for (final pair in emphPairs) {
+    for (final pair in delimPairs) {
       pairs[pair.openerTokenIndex] = pair.closerTokenIndex;
       pairs[pair.closerTokenIndex] = pair.openerTokenIndex;
     }
@@ -113,22 +159,24 @@ class PairValidator {
     return resolved;
   }
 
-  /// Runs CommonMark §6.2 `process_emphasis` on the doubly-linked list of
-  /// `*` and `_` delimiter runs starting at [head].
+  /// Runs unified delimiter-stack pairing on the doubly-linked list of
+  /// emphasis (`*`, `_`) and exact-length extension (`~~`, `~`, `^`, `++`, `==`)
+  /// delimiter runs starting at [head].
   ///
-  /// Consecutive pairs cut from the same opening run and the same closing run
-  /// collapse into a single [_EmphPair] so they occupy one nesting level.
-  static List<_EmphPair> _pairEmphasisRuns(
+  /// Consecutive emphasis pairs cut from the same opening run and the same
+  /// closing run collapse into a single [_DelimPair] so they occupy one nesting
+  /// level.
+  static List<_DelimPair> _pairDelimiterRuns(
     List<TextfToken> rawTokens,
     _DelimNode head, {
     required bool allowNewlineCrossing,
   }) {
     final List<int>? nlPrefix = allowNewlineCrossing ? null : _buildNewlinePrefixSum(rawTokens);
-    // Stores the rawIndex lower bound per (char, origLength % 3, closer.canOpen).
+    // Stores the rawIndex lower bound per delimiter key class.
     // Using rawIndex instead of node pointers stays valid even if an intervening
     // node is removed by a later outer match.
     final openersBottom = List<int>.filled(_openersBottomSize, -1);
-    final emphPairs = <_EmphPair>[];
+    final delimPairs = <_DelimPair>[];
 
     _DelimNode? closer = head;
     while (closer != null) {
@@ -137,13 +185,16 @@ class PairValidator {
         continue;
       }
 
+      final FormatMarkerType? closerExtType = closer.extType;
       final int closerChar = closer.run.charCode;
       final int closerOrigLen = closer.run.length;
       final bool closerCanOpen = closer.run.canOpen;
-      final int bottomKey =
-          (closerChar == kAsterisk ? 0 : _underscoreKeyOffset) +
-          (closerOrigLen % _tripleLength) * _doubleLength +
-          (closerCanOpen ? 1 : 0);
+
+      final int bottomKey = closerExtType != null
+          ? _extensionBottomKey(closerExtType)
+          : (closerChar == kAsterisk ? 0 : _underscoreKeyOffset) +
+                (closerOrigLen % _tripleLength) * _doubleLength +
+                (closerCanOpen ? 1 : 0);
       final int bottomRawIndex = openersBottom[bottomKey];
 
       _DelimNode? opener = closer.prev;
@@ -154,7 +205,17 @@ class PairValidator {
           break;
         }
 
-        if (opener.run.charCode == closerChar && opener.run.canOpen) {
+        if (closerExtType != null) {
+          if (opener.extType == closerExtType &&
+              opener.run.canOpen &&
+              closer.rawIndex > opener.rawIndex + 1) {
+            matchedOpener = opener;
+            break;
+          }
+        } else if (opener.extType == null &&
+            opener.run.charCode == closerChar &&
+            opener.run.canOpen &&
+            closer.rawIndex > opener.rawIndex + 1) {
           final bool isOddMatch =
               (closerCanOpen || opener.run.canClose) &&
               closerOrigLen % _tripleLength != 0 &&
@@ -168,33 +229,49 @@ class PairValidator {
       }
 
       if (matchedOpener != null) {
-        final int useDelims =
-            matchedOpener.remaining >= _doubleLength && closer.remaining >= _doubleLength
-            ? _doubleLength
-            : 1;
+        if (closerExtType != null) {
+          final int useDelims = closer.remaining;
+          matchedOpener.remaining = 0;
+          closer.remaining = 0;
 
-        matchedOpener.remaining -= useDelims;
-        closer.remaining -= useDelims;
-
-        final _EmphPair? prevPair = closer.closedPairs?.lastOrNull;
-        if (prevPair != null && identical(prevPair.openerNode, matchedOpener)) {
-          prevPair.count += useDelims;
-          if (useDelims == _doubleLength) {
-            prevPair.hasBold = true;
-          } else {
-            prevPair.hasItalic = true;
-          }
-        } else {
-          final pair = _EmphPair(
+          final pair = _DelimPair(
             openerNode: matchedOpener,
             closerNode: closer,
             count: useDelims,
-            hasBold: useDelims == _doubleLength,
-            hasItalic: useDelims == 1,
+            fixedType: closerExtType,
           );
           (matchedOpener.openedPairs ??= []).add(pair);
           (closer.closedPairs ??= []).add(pair);
-          emphPairs.add(pair);
+          delimPairs.add(pair);
+        } else {
+          final int useDelims =
+              matchedOpener.remaining >= _doubleLength && closer.remaining >= _doubleLength
+              ? _doubleLength
+              : 1;
+
+          matchedOpener.remaining -= useDelims;
+          closer.remaining -= useDelims;
+
+          final _DelimPair? prevPair = closer.closedPairs?.lastOrNull;
+          if (prevPair != null && identical(prevPair.openerNode, matchedOpener)) {
+            prevPair.count += useDelims;
+            if (useDelims == _doubleLength) {
+              prevPair.hasBold = true;
+            } else {
+              prevPair.hasItalic = true;
+            }
+          } else {
+            final pair = _DelimPair(
+              openerNode: matchedOpener,
+              closerNode: closer,
+              count: useDelims,
+              hasBold: useDelims == _doubleLength,
+              hasItalic: useDelims == 1,
+            );
+            (matchedOpener.openedPairs ??= []).add(pair);
+            (closer.closedPairs ??= []).add(pair);
+            delimPairs.add(pair);
+          }
         }
 
         // Remove all delimiters strictly between matchedOpener and closer.
@@ -220,7 +297,7 @@ class PairValidator {
       }
     }
 
-    return emphPairs;
+    return delimPairs;
   }
 
   static void _removeNode(_DelimNode node) {
@@ -230,15 +307,15 @@ class PairValidator {
     if (next != null) next.prev = prev;
   }
 
-  /// Emits tokens for a `*` or `_` delimiter run in left-to-right source order:
+  /// Emits tokens for a delimiter run in left-to-right source order:
   /// 1. Closed pairs (innermost first, consuming from the left of the run).
   /// 2. Any unused literal remainder characters.
   /// 3. Opened pairs (outermost first, consuming from the right of the run).
-  static void _emitEmphasisNode(_DelimNode node, List<TextfToken> out) {
+  static void _emitDelimNode(_DelimNode node, List<TextfToken> out) {
     final String ch = String.fromCharCode(node.run.charCode);
     int pos = node.run.position;
 
-    final List<_EmphPair>? closed = node.closedPairs;
+    final List<_DelimPair>? closed = node.closedPairs;
     if (closed != null) {
       for (final pair in closed) {
         pair.closerTokenIndex = out.length;
@@ -260,7 +337,7 @@ class PairValidator {
       pos += node.remaining;
     }
 
-    final List<_EmphPair>? opened = node.openedPairs;
+    final List<_DelimPair>? opened = node.openedPairs;
     if (opened != null) {
       for (int j = opened.length - 1; j >= 0; j--) {
         final pair = opened[j]..openerTokenIndex = out.length;
@@ -278,125 +355,35 @@ class PairValidator {
     }
   }
 
-  static void _cutLegacyExtensionRun(DelimiterRunToken run, List<TextfToken> out) {
-    final int charCode = run.charCode;
-    final int runEnd = run.position + run.length;
-    int pos = run.position;
-
-    if (charCode == kTilde) {
-      while (pos < runEnd) {
-        final int remaining = runEnd - pos;
-        if (remaining >= _doubleLength) {
-          _emitPiece(run, FormatMarkerType.strikethrough, '~~', pos, _doubleLength, out);
-          pos += _doubleLength;
-        } else {
-          _emitPiece(run, FormatMarkerType.subscript, '~', pos, 1, out);
-          pos++;
-        }
-      }
-    } else if (charCode == kCaret) {
-      while (pos < runEnd) {
-        _emitPiece(run, FormatMarkerType.superscript, '^', pos, 1, out);
-        pos++;
-      }
-    } else if (charCode == kPlus || charCode == kEquals) {
-      final bool isPlus = charCode == kPlus;
-      final FormatMarkerType markerType = isPlus
-          ? FormatMarkerType.underline
-          : FormatMarkerType.highlight;
-      final String doubleMark = isPlus ? '++' : '==';
-      final String single = isPlus ? '+' : '=';
-
-      while (pos < runEnd) {
-        final int remaining = runEnd - pos;
-        if (remaining >= _doubleLength) {
-          _emitPiece(run, markerType, doubleMark, pos, _doubleLength, out);
-          pos += _doubleLength;
-        } else {
-          out.add(TextToken(single, position: pos, length: 1));
-          pos++;
-        }
-      }
-    }
-  }
-
-  static void _emitPiece(
-    DelimiterRunToken run,
-    FormatMarkerType markerType,
-    String value,
-    int pos,
-    int pieceLength,
-    List<TextfToken> out,
-  ) {
-    final bool canOpen;
-    final bool canClose;
-    if (pieceLength == run.length) {
-      canOpen = run.canOpen;
-      canClose = run.canClose;
-    } else {
-      final bool isFirst = pos == run.position;
-      final bool isLast = pos + pieceLength == run.position + run.length;
-      final bool prevIsSpace = isFirst && run.prevIsSpace;
-      final bool prevIsPunct = !isFirst || run.prevIsPunct;
-      final bool nextIsSpace = isLast && run.nextIsSpace;
-      final bool nextIsPunct = !isLast || run.nextIsPunct;
-
-      canOpen = !nextIsSpace && (!nextIsPunct || prevIsSpace || prevIsPunct);
-      canClose = !prevIsSpace && (!prevIsPunct || nextIsSpace || nextIsPunct);
-    }
-
-    out.add(
-      FormatMarkerToken(
-        markerType,
-        value,
-        position: pos,
-        length: pieceLength,
-        canOpen: canOpen,
-        canClose: canClose,
-      ),
-    );
-  }
-
   // -------------------------------------------------------------------------
-  // Pass 1: simple per-type stack pairing for extension markers and code spans
+  // Pass 1: code span pairing (atomic opener/content/closer from tokenizer)
   // -------------------------------------------------------------------------
 
-  static void _identifySimplePairs(
+  static void _identifyCodePairs(
     List<TextfToken> tokens,
     Map<int, int> pairs, {
     bool allowNewlineCrossing = true,
   }) {
-    final List<int>? nlPrefix = allowNewlineCrossing ? null : _buildNewlinePrefixSum(tokens);
-
-    final Map<FormatMarkerType, List<int>> openingStacks = {
-      FormatMarkerType.strikethrough: [],
-      FormatMarkerType.code: [],
-      FormatMarkerType.underline: [],
-      FormatMarkerType.highlight: [],
-      FormatMarkerType.superscript: [],
-      FormatMarkerType.subscript: [],
-    };
+    List<int>? nlPrefix;
+    int? openIndex;
 
     for (int i = 0; i < tokens.length; i++) {
       final token = tokens[i];
-      if (token is! FormatMarkerToken) continue;
+      if (token is! FormatMarkerToken || token.markerType != FormatMarkerType.code) continue;
 
-      final stack = openingStacks[token.markerType];
-      if (stack == null) continue;
-
-      if (stack.isNotEmpty && token.canClose) {
-        final int openingIndex = stack.last;
-
-        if (nlPrefix != null && nlPrefix[i - 1] > nlPrefix[openingIndex]) {
-          if (token.canOpen) stack.add(i);
-          continue;
+      if (openIndex != null && token.canClose) {
+        if (!allowNewlineCrossing) {
+          nlPrefix ??= _buildNewlinePrefixSum(tokens);
+          if (nlPrefix[i - 1] > nlPrefix[openIndex]) {
+            if (token.canOpen) openIndex = i;
+            continue;
+          }
         }
-
-        stack.removeLast();
-        pairs[openingIndex] = i;
-        pairs[i] = openingIndex;
+        pairs[openIndex] = i;
+        pairs[i] = openIndex;
+        openIndex = null;
       } else if (token.canOpen) {
-        stack.add(i);
+        openIndex = i;
       }
     }
   }
@@ -481,38 +468,45 @@ class PairValidator {
   }
 }
 
-/// A node in the CommonMark §6.2 delimiter stack representing one `*` or `_`
-/// [DelimiterRunToken] in the raw token stream.
+/// A node in the unified delimiter stack representing one emphasis (`*`, `_`)
+/// or exact-length extension (`~~`, `~`, `^`, `++`, `==`) [DelimiterRunToken]
+/// in the raw token stream.
 final class _DelimNode {
-  new({required this.rawIndex, required this.run}) : remaining = run.length;
+  new({required this.rawIndex, required this.run, this.extType}) : remaining = run.length;
 
   final int rawIndex;
   final DelimiterRunToken run;
+
+  /// Non-null for exact-length extension runs (`~~`, `~`, `^`, `++`, `==`);
+  /// null for `*` and `_` emphasis runs.
+  final FormatMarkerType? extType;
+
   int remaining;
 
   _DelimNode? prev;
   _DelimNode? next;
 
   /// Pairs opened by this run, recorded inner-to-outer (emitted in reverse).
-  List<_EmphPair>? openedPairs;
+  List<_DelimPair>? openedPairs;
 
   /// Pairs closed by this run, recorded inner-to-outer (emitted in order).
-  List<_EmphPair>? closedPairs;
+  List<_DelimPair>? closedPairs;
 }
 
-/// One collapsed emphasis level cut between a single opening run and a single
-/// closing run.
-final class _EmphPair {
+/// One delimiter pair cut between a single opening run and a single closing run.
+final class _DelimPair {
   new({
     required this.openerNode,
     required this.closerNode,
     required this.count,
-    required this.hasBold,
-    required this.hasItalic,
+    this.hasBold = false,
+    this.hasItalic = false,
+    this.fixedType,
   });
 
   final _DelimNode openerNode;
   final _DelimNode closerNode;
+  final FormatMarkerType? fixedType;
   int count;
   bool hasBold;
   bool hasItalic;
@@ -521,6 +515,8 @@ final class _EmphPair {
   int closerTokenIndex = -1;
 
   FormatMarkerType get markerType {
+    final fixed = fixedType;
+    if (fixed != null) return fixed;
     if (hasBold && hasItalic) return FormatMarkerType.boldItalic;
     if (hasBold) return FormatMarkerType.bold;
     return FormatMarkerType.italic;

@@ -50,15 +50,39 @@ String _renderSpans(List<InlineSpan> spans, {bool includeUnderline = true}) {
               link.normalStyle.copyWith(decoration: TextDecoration.none),
             );
       out.write('<a href="${link.url}">$inner</a>');
+    } else if (span is WidgetSpan && span.child is Padding) {
+      final paddingWidget = span.child as Padding;
+      final insets = paddingWidget.padding as EdgeInsets;
+      final child = paddingWidget.child;
+      final innerText = child is Text ? child.textSpan : null;
+      final tag = insets.bottom > 0 ? 'sup' : 'sub';
+      if (innerText is TextSpan) {
+        out.write('<$tag>${_wrapStyle(innerText.text ?? '', innerText.style)}</$tag>');
+      }
     } else {
       fail('unexpected span ${span.runtimeType}');
     }
   }
   var rendered = out.toString();
-  for (final tag in ['em', 'strong', 'del', 'u', 'mark', 'code']) {
+  for (final tag in ['em', 'strong', 'del', 'u', 'mark', 'code', 'sup', 'sub']) {
     rendered = rendered.replaceAll('</$tag><$tag>', '');
   }
   return rendered;
+}
+
+String _visibleText(List<InlineSpan> spans) {
+  final out = StringBuffer();
+  for (final span in spans) {
+    if (span is TextSpan) {
+      out.write(span.text ?? '');
+    } else if (span is WidgetSpan && span.child is Padding) {
+      final child = (span.child as Padding).child;
+      if (child is Text) {
+        out.write(child.data ?? (child.textSpan as TextSpan?)?.text ?? '');
+      }
+    }
+  }
+  return out.toString();
 }
 
 String _render(String text) {
@@ -129,11 +153,89 @@ void main() {
     });
   });
 
-  // Delimiter runs longer than one token for extension markers (~, ^, ++, ==)
-  // still diverge from maximal-run pairing until ticket 03.
-  group('known divergences: extension runs split into several tokens', () {
-    test('~~~x~~~', () {
+  group('extension marker delimiter-run pairing', () {
+    test('separator lines and bare runs stay literal in Textf and stripFormatting', () {
+      for (final input in ['====', '++++', '~~~~', '^^', 'Titel\n====\nText']) {
+        expect(_render(input), input, reason: 'Textf render for "$input"');
+        expect(
+          FormattingUtils.stripFormatting(input),
+          input,
+          reason: 'stripFormatting for "$input"',
+        );
+      }
+    });
+
+    test('wrong-length extension runs stay literal as a whole', () {
       expect(_render('~~~x~~~'), '~~~x~~~');
+      expect(_render('====x===='), '====x====');
+      expect(_render('++++x++++'), '++++x++++');
+      expect(_render('~~~~x~~~~'), '~~~~x~~~~');
+      expect(_render('^^x^^'), '^^x^^');
+      expect(_render('===x==='), '===x===');
+      expect(_render('+++x+++'), '+++x+++');
+      expect(_render('~~a~~~'), '~~a~~~');
+      expect(_render('~~~a~~'), '~~~a~~');
+    });
+
+    test('ordinary extension uses and nesting stay unchanged', () {
+      expect(_render('~~gone~~'), '<del>gone</del>');
+      expect(_render('H~2~O'), 'H<sub>2</sub>O');
+      expect(_render('x^2^'), 'x<sup>2</sup>');
+      expect(_render('++u++'), '<u>u</u>');
+      expect(_render('==h=='), '<mark>h</mark>');
+      expect(_render('~~a ~b~ c~~'), '<del>a </del><sub><del>b</del></sub><del> c</del>');
+      expect(
+        _render('**bold ~~strike~~**'),
+        '<strong>bold </strong><del><strong>strike</strong></del>',
+      );
+      expect(_render('++under ==high==++'), '<u>under </u><mark><u>high</u></mark>');
+      expect(_render('_italic ^sup^_'), '<em>italic </em><sup><em>sup</em></sup>');
+    });
+
+    test('overlapping pairs follow first-closing-wins for all markers', () {
+      expect(_render('*a ~~b* c~~'), '<em>a ~~b</em> c~~');
+      expect(_render('~~a *b~~ c*'), '<del>a *b</del> c*');
+      expect(_render('~~a ==b~~ c=='), '<del>a ==b</del> c==');
+      expect(_render('**a ++b** c++'), '<strong>a ++b</strong> c++');
+      expect(_render('~a ^b~ c^'), '<sub>a ^b</sub> c^');
+      expect(_render('~a ~~b~ c~~'), '<sub>a ~~b</sub> c~~');
+    });
+
+    test('editor preserves literal separator lines, first-closing-wins, and 1:1 cursor slots', () {
+      final builder = TextfSpanBuilder();
+      final resolver = TextfStyleResolver(options: null);
+
+      for (final input in ['====', '++++', '~~~~', '^^', 'Titel\n====\nText']) {
+        final spans = builder.build(input, const TextStyle(), resolver);
+        expect(_cursorSlots(spans), input.length, reason: 'cursor slots for "$input"');
+        expect(
+          spans.whereType<TextSpan>().map((s) => s.text ?? '').join(),
+          input,
+          reason: 'verbatim text for "$input"',
+        );
+        for (final span in spans.whereType<TextSpan>()) {
+          expect(span.style?.decoration, isNull, reason: 'no decoration for "$input"');
+          expect(span.style?.backgroundColor, isNull, reason: 'no highlight for "$input"');
+        }
+      }
+
+      const overlapInput = '*a ~~b* c~~';
+      final overlapSpans = builder.build(overlapInput, const TextStyle(), resolver);
+      expect(_cursorSlots(overlapSpans), overlapInput.length);
+      expect(
+        overlapSpans.whereType<TextSpan>().map((s) => s.text ?? '').join(),
+        overlapInput,
+      );
+      final italicSpan = overlapSpans.whereType<TextSpan>().firstWhere(
+        (s) => s.text == 'a ~~b',
+      );
+      expect(italicSpan.style?.fontStyle, FontStyle.italic);
+      expect(italicSpan.style?.decoration, isNot(TextDecoration.lineThrough));
+      final trailingSpan = overlapSpans.whereType<TextSpan>().firstWhere(
+        (s) => s.text == ' c~~',
+      );
+      expect(trailingSpan.style?.fontStyle, isNot(FontStyle.italic));
+      expect(trailingSpan.style?.decoration, isNot(TextDecoration.lineThrough));
     });
   });
 
@@ -251,7 +353,7 @@ void main() {
     });
   });
 
-  group('no character loss on generated * and _ inputs', () {
+  group('no character loss on generated inputs (all markers)', () {
     test(
       'every non-marker char and unused delimiter survives in Textf, stripFormatting, and editor',
       () {
@@ -259,9 +361,35 @@ void main() {
         final builder = TextfSpanBuilder();
         final resolver = TextfStyleResolver(options: null);
         final rng = Random(42);
-        const atoms = ['*', '**', '***', '****', '_', '__', '___', '____', 'a', ' ', '.', '(', ')'];
+        const atoms = [
+          '*',
+          '**',
+          '***',
+          '****',
+          '_',
+          '__',
+          '___',
+          '____',
+          '~',
+          '~~',
+          '~~~',
+          '~~~~',
+          '^',
+          '^^',
+          '++',
+          '+++',
+          '++++',
+          '==',
+          '===',
+          '====',
+          'a',
+          ' ',
+          '.',
+          '(',
+          ')',
+        ];
 
-        // Systematic short edge cases + 300 pseudo-random inline strings.
+        // Systematic short edge cases + 400 pseudo-random inline strings.
         // Prefix with `x ` on generated strings so a standalone `***` / `___`
         // line is not tokenized as a CommonMark thematic break.
         final inputs = <String>[
@@ -278,6 +406,22 @@ void main() {
           '__**',
           '**__',
           '***___',
+          '~',
+          '~~',
+          '~~~',
+          '~~~~',
+          '^',
+          '^^',
+          '++',
+          '+++',
+          '++++',
+          '==',
+          '===',
+          '====',
+          'Titel\n====\nText',
+          '*a ~~b* c~~',
+          '~~a *b~~ c*',
+          '~a ~~b~ c~~',
           '*a*',
           '**a*',
           '*a**',
@@ -289,8 +433,12 @@ void main() {
           '_a__b___c____',
           '*a_b*c_d*',
           '**a *b **c* d**',
+          '~~a~~b~~~c~~~~',
+          '++a++b+++c++++',
+          '==a==b===c====',
+          '^a^b^^c^^^',
         ];
-        for (int n = 0; n < 300; n++) {
+        for (int n = 0; n < 400; n++) {
           final len = rng.nextInt(12) + 2;
           final buf = StringBuffer('x');
           for (int k = 0; k < len; k++) {
@@ -299,33 +447,35 @@ void main() {
           inputs.add(buf.toString());
         }
 
+        const delimChars = ['*', '_', '~', '^', '+', '='];
+        final delimRegex = RegExp('[*_~^+=]');
+
         for (final input in inputs) {
           final parsedSpans = parser.parse(input, const TextStyle(), resolver);
-          final parsedText = parsedSpans.whereType<TextSpan>().map((s) => s.text ?? '').join();
+          final parsedText = _visibleText(parsedSpans);
           final stripped = FormattingUtils.stripFormatting(input);
 
           // stripFormatting must match TextfParser's visible text exactly.
           expect(stripped, parsedText, reason: 'stripFormatting mismatch for "$input"');
 
           // Every non-delimiter character must be preserved in order.
-          final nonDelimsIn = input.replaceAll(RegExp('[*_]'), '');
-          final nonDelimsOut = parsedText.replaceAll(RegExp('[*_]'), '');
+          final nonDelimsIn = input.replaceAll(delimRegex, '');
+          final nonDelimsOut = parsedText.replaceAll(delimRegex, '');
           expect(nonDelimsOut, nonDelimsIn, reason: 'non-delimiter char lost for "$input"');
 
           // Output can never be longer than input, and every character removed
-          // must be a paired `*` or `_` (so the count of removed `*` and `_` is even).
-          final starsRemoved = '*'.allMatches(input).length - '*'.allMatches(parsedText).length;
-          final undersRemoved = '_'.allMatches(input).length - '_'.allMatches(parsedText).length;
-          expect(starsRemoved, greaterThanOrEqualTo(0), reason: 'stars gained for "$input"');
-          expect(starsRemoved.isEven, isTrue, reason: 'odd stars removed for "$input"');
-          expect(undersRemoved, greaterThanOrEqualTo(0), reason: 'underscores gained for "$input"');
-          expect(undersRemoved.isEven, isTrue, reason: 'odd underscores removed for "$input"');
+          // must be a paired delimiter (so the count of each removed char is even).
+          for (final ch in delimChars) {
+            final removed = ch.allMatches(input).length - ch.allMatches(parsedText).length;
+            expect(removed, greaterThanOrEqualTo(0), reason: '$ch gained for "$input"');
+            expect(removed.isEven, isTrue, reason: 'odd $ch removed for "$input"');
+          }
 
           // Editor must preserve every character verbatim and 1:1 cursor slots.
           final editorSpans = builder.build(input, const TextStyle(), resolver);
           expect(_cursorSlots(editorSpans), input.length, reason: 'cursor slots for "$input"');
           expect(
-            editorSpans.whereType<TextSpan>().map((s) => s.text ?? '').join(),
+            _visibleText(editorSpans),
             input,
             reason: 'editor verbatim text for "$input"',
           );

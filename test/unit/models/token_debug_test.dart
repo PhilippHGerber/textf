@@ -23,10 +23,6 @@ void main() {
         length: 4,
         canOpen: true,
         canClose: false,
-        prevIsSpace: true,
-        prevIsPunct: false,
-        nextIsSpace: false,
-        nextIsPunct: false,
       );
 
       final str = token.toString();

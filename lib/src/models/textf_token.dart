@@ -102,10 +102,6 @@ final class DelimiterRunToken extends TextfToken {
     required super.length,
     required this.canOpen,
     required this.canClose,
-    required this.prevIsSpace,
-    required this.prevIsPunct,
-    required this.nextIsSpace,
-    required this.nextIsPunct,
   });
 
   /// UTF-16 code unit of the repeated delimiter character (e.g., `kAsterisk`).
@@ -118,18 +114,6 @@ final class DelimiterRunToken extends TextfToken {
   /// Whether this run can act as a closing delimiter (CommonMark right-flanking,
   /// with the underscore intraword rule applied when [charCode] is `_`).
   final bool canClose;
-
-  /// Whether the character immediately before the run is whitespace (or SOF).
-  final bool prevIsSpace;
-
-  /// Whether the character immediately before the run is Unicode punctuation or symbol.
-  final bool prevIsPunct;
-
-  /// Whether the character immediately after the run is whitespace (or EOF).
-  final bool nextIsSpace;
-
-  /// Whether the character immediately after the run is Unicode punctuation or symbol.
-  final bool nextIsPunct;
 
   @override
   String toString() =>
