@@ -1,6 +1,7 @@
 import '../../core/constants.dart';
 import '../../core/textf_limits.dart';
 import '../../models/textf_token.dart';
+import 'link_validator.dart';
 
 /// Identifies and validates matching pairs of formatting markers in a token list.
 ///
@@ -10,7 +11,9 @@ import '../../models/textf_token.dart';
 ///   rule on original run lengths and same-run collapsing.
 /// - Extension markers (`~~`, `~`, `^`, `++`, `==`) pair only at their exact
 ///   run length (`2` for `~~`/`++`/`==`, `1` for `~`/`^`); any other length
-///   stays literal as a whole.
+///   stays literal as a whole. Superscript (`^`) and subscript (`~`) pair only
+///   when no space, tab, or line break (` `, `\t`, `\n`, `\r`) sits between
+///   their markers (excluding link destinations/titles).
 /// - Overlapping pairs across any marker types resolve first-closing-wins, and
 ///   empty pairs are never formed.
 ///
@@ -101,6 +104,7 @@ class PairValidator {
   }) {
     final List<_DelimNode> delimNodes = [];
     bool hasAnyRun = false;
+    bool hasScriptRun = false;
 
     for (int i = 0; i < rawTokens.length; i++) {
       final token = rawTokens[i];
@@ -111,6 +115,9 @@ class PairValidator {
             ? null
             : _extensionMarkerType(token.charCode, token.length);
         if (isEmph || extType != null) {
+          if (extType == FormatMarkerType.superscript || extType == FormatMarkerType.subscript) {
+            hasScriptRun = true;
+          }
           final node = _DelimNode(rawIndex: i, run: token, extType: extType);
           if (delimNodes.isNotEmpty) {
             final prev = delimNodes.last..next = node;
@@ -128,6 +135,7 @@ class PairValidator {
             rawTokens,
             delimNodes.first,
             allowNewlineCrossing: allowNewlineCrossing,
+            hasScriptRun: hasScriptRun,
           )
         : const [];
 
@@ -170,8 +178,12 @@ class PairValidator {
     List<TextfToken> rawTokens,
     _DelimNode head, {
     required bool allowNewlineCrossing,
+    required bool hasScriptRun,
   }) {
     final List<int>? nlPrefix = allowNewlineCrossing ? null : _buildNewlinePrefixSum(rawTokens);
+    final List<int>? scriptWsPrefix = hasScriptRun
+        ? _buildScriptWhitespacePrefixSum(rawTokens)
+        : null;
     // Stores the rawIndex lower bound per delimiter key class.
     // Using rawIndex instead of node pointers stays valid even if an intervening
     // node is removed by a later outer match.
@@ -186,6 +198,9 @@ class PairValidator {
       }
 
       final FormatMarkerType? closerExtType = closer.extType;
+      final bool isScriptCloser =
+          closerExtType == FormatMarkerType.superscript ||
+          closerExtType == FormatMarkerType.subscript;
       final int closerChar = closer.run.charCode;
       final int closerOrigLen = closer.run.length;
       final bool closerCanOpen = closer.run.canOpen;
@@ -202,6 +217,11 @@ class PairValidator {
 
       while (opener != null && opener.rawIndex > bottomRawIndex) {
         if (nlPrefix != null && nlPrefix[closer.rawIndex] > nlPrefix[opener.rawIndex]) {
+          break;
+        }
+        if (isScriptCloser &&
+            scriptWsPrefix != null &&
+            scriptWsPrefix[closer.rawIndex] > scriptWsPrefix[opener.rawIndex]) {
           break;
         }
 
@@ -399,6 +419,52 @@ class PairValidator {
       result[i] = count;
     }
     return result;
+  }
+
+  /// Builds a prefix sum of disqualifying whitespace (` `, `\t`, `\n`, `\r`)
+  /// across [tokens] for superscript (`^`) and subscript (`~`) pairing.
+  ///
+  /// Whitespace inside a valid link's destination/title token is excluded
+  /// because it is never shown; whitespace inside link text or a code span's
+  /// content token is counted.
+  static List<int> _buildScriptWhitespacePrefixSum(List<TextfToken> tokens) {
+    final result = List<int>.filled(tokens.length, 0);
+    var count = 0;
+    var i = 0;
+    while (i < tokens.length) {
+      final token = tokens[i];
+      if (token is LinkStartToken) {
+        final parsedLink = LinkValidator.validate(tokens, i);
+        if (parsedLink != null) {
+          result[i] = count;
+          if (_hasScriptWhitespace(parsedLink.displayText)) {
+            count++;
+          }
+          for (var k = 1; k < kLinkTokenCount; k++) {
+            result[i + k] = count;
+          }
+          i += kLinkTokenCount;
+          continue;
+        }
+      } else if (token is TextToken && _hasScriptWhitespace(token.value)) {
+        count++;
+      }
+      result[i] = count;
+      i++;
+    }
+    return result;
+  }
+
+  /// Returns true when [value] contains an ASCII space, tab, or line break
+  /// (` `, `\t`, `\n`, `\r`). No-break space (U+00A0) is intentionally allowed.
+  static bool _hasScriptWhitespace(String value) {
+    for (var i = 0; i < value.length; i++) {
+      final c = value.codeUnitAt(i);
+      if (c == kSpace || c == kTab || c == kNewline || c == kCarriageReturn) {
+        return true;
+      }
+    }
+    return false;
   }
 
   // -------------------------------------------------------------------------

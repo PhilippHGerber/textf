@@ -197,8 +197,8 @@ void main() {
       expect(_render('~~a *b~~ c*'), '<del>a *b</del> c*');
       expect(_render('~~a ==b~~ c=='), '<del>a ==b</del> c==');
       expect(_render('**a ++b** c++'), '<strong>a ++b</strong> c++');
-      expect(_render('~a ^b~ c^'), '<sub>a ^b</sub> c^');
-      expect(_render('~a ~~b~ c~~'), '<sub>a ~~b</sub> c~~');
+      expect(_render('~a^b~c^'), '<sub>a^b</sub>c^');
+      expect(_render('~a~~b~c~~'), '<sub>a~~b</sub>c~~');
     });
 
     test('editor preserves literal separator lines, first-closing-wins, and 1:1 cursor slots', () {

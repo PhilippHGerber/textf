@@ -34,6 +34,7 @@ description: "textf: inline Markdown-like text formatting for Flutter. Use when 
 Any other Markdown (lists, tables, images, fenced code, HTML) renders as plain text (blockquotes are planned); a document that needs it calls for a full Markdown package.
 
 - **Flanking**: a marker hugs its text. `*italic*` formats, `* italic *` stays literal, so `2 * 3` and `* item` are safe.
+- **Scripts (`^…^`, `~…~`)**: hold no spaces, tabs or line breaks (`x^2 + y^2` and `10~20 und 30~40` stay literal). Use a no-break space (`\u00A0`) for multi-word scripts; whitespace in a link's destination or title is allowed (`^[1](https://example.com "Note 1")^`).
 - **Nesting** goes two levels deep (`**bold _italic_**`); a third level renders its markers as plain text.
 - **Unpaired** markers render as plain text and the rest of the string still formats.
 - **Escape** (CommonMark §2.4): a backslash before any ASCII punctuation character disappears and the character is literal (`r'\*literal\* \{not_a_key} 1\. a \| b'`); before any other character (`\d`) or inside code spans, the backslash stays. Double backslashes before punctuation in literal paths: `C:\.config` renders as `C:.config` and needs `C:\\.config`.

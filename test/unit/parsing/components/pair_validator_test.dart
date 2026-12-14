@@ -313,5 +313,81 @@ void main() {
         expect(result.tokens.whereType<TextToken>().map((t) => t.value).join(), '~~~~');
       });
     });
+
+    // -------------------------------------------------------------------------
+    // Superscript & subscript no-whitespace rule
+    // -------------------------------------------------------------------------
+
+    group('script no-whitespace rule', () {
+      test('rejects scripts spanning ASCII space, tab, or line breaks', () {
+        expect(resolvedPairs('x^2 + y^2'), isEmpty);
+        expect(resolvedPairs('10~20 und 30~40'), isEmpty);
+        expect(resolvedPairs('^a\tb^'), isEmpty);
+        expect(resolvedPairs('~a\nb~'), isEmpty);
+        expect(resolvedPairs('^a\rb^'), isEmpty);
+        expect(resolvedPairs('~a\r\nb~'), isEmpty);
+      });
+
+      test('allows later valid script after an earlier disqualified opener', () {
+        final raw = tokenizer.tokenize('x^2 + y^2^');
+        final (:tokens, :pairs) = PairValidator.identifyPairs(raw);
+        expect(pairs.length, 2); // one pair (bidirectional)
+        final openIdx = pairs.keys.reduce((a, b) => a < b ? a : b);
+        final closeIdx = pairs[openIdx]!;
+        expect(tokens[openIdx].position, 7);
+        expect(tokens[closeIdx].position, 9);
+      });
+
+      test('allows U+00A0 no-break space and link destination/title whitespace', () {
+        expect(resolvedPairs('^a\u00A0b^'), {'^ -> ^'});
+        expect(resolvedPairs('~a\u00A0b~'), {'~ -> ~'});
+        expect(resolvedPairs('^[1](http://a.b "Quelle eins")^'), {'^ -> ^'});
+        expect(resolvedPairs('~a~ ~b~'), {'~ -> ~'});
+      });
+
+      test('rejects whitespace inside nested code span or link text', () {
+        expect(resolvedPairs('^`a b`^'), {'` -> `'});
+        expect(resolvedPairs('^[a b](u)^'), isEmpty);
+      });
+
+      test('does not affect non-script markers', () {
+        expect(resolvedPairs('~~a b~~ ++c d++ ==e f== **g h**'), {
+          '~~ -> ~~',
+          '++ -> ++',
+          '== -> ==',
+          '** -> **',
+        });
+      });
+
+      test('scales linearly on marker-heavy script input', () {
+        // Repeated unpaired/disqualified carets and tildes separated by spaces.
+        const smallN = 1000;
+        const largeN = 8000;
+        final smallInput = List.filled(smallN, 'x^2 + 10~20 ').join();
+        final largeInput = List.filled(largeN, 'x^2 + 10~20 ').join();
+
+        // Warm up.
+        for (var i = 0; i < 5; i++) {
+          PairValidator.identifyPairs(tokenizer.tokenize(smallInput));
+        }
+
+        final smallWatch = Stopwatch()..start();
+        for (var i = 0; i < 5; i++) {
+          PairValidator.identifyPairs(tokenizer.tokenize(smallInput));
+        }
+        smallWatch.stop();
+
+        final largeWatch = Stopwatch()..start();
+        for (var i = 0; i < 5; i++) {
+          PairValidator.identifyPairs(tokenizer.tokenize(largeInput));
+        }
+        largeWatch.stop();
+
+        final smallPerChar = smallWatch.elapsedMicroseconds / smallInput.length;
+        final largePerChar = largeWatch.elapsedMicroseconds / largeInput.length;
+        // 8x input: quadratic would be ~8x per-char; linear stays near 1x.
+        expect(largePerChar, lessThan(smallPerChar * 3.5));
+      });
+    });
   });
 }

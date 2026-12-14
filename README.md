@@ -133,8 +133,8 @@ Textf extends standard Markdown with highly requested inline features used in mo
 | **Strikethrough**       | `~~strike~~`     |   ✅   |                                           |
 | **Underline**           | `++underline++`  |   ✅   |                                           |
 | **Highlight**           | `==highlight==`  |   ✅   |                                           |
-| **Superscript**         | `^super^`        |   ✅   |                                           |
-| **Subscript**           | `~sub~`          |   ✅   |                                           |
+| **Superscript**         | `^super^`        |   ✅   | No spaces, tabs, or line breaks inside (use `\u00A0` for multi-word) |
+| **Subscript**           | `~sub~`          |   ✅   | No spaces, tabs, or line breaks inside (use `\u00A0` for multi-word) |
 | **Widget Placeholders** | `{key}`          |   ✅   | Renders embedded `WidgetSpan`s seamlessly |
 
 ### Block Elements
@@ -202,6 +202,7 @@ Formatting markers follow CommonMark's flanking rules (§6.2), evaluated over ea
 - Underscores (`_`, `__`, `___`) never format inside a word, so `file_name_x` and `snake_case` keep their underscores. `*`, `~` and `^` still work inside words: `un*frigging*believable`, `H~2~O`, `x^2^`.
 - `*` pairs only with `*` and `_` pairs only with `_` (`_foo*` stays literal). Shared and uneven runs follow CommonMark's delimiter-run and multiple-of-3 rules, and unused delimiters stay literal (`*foo**` renders *foo* followed by `*`).
 - Extension markers (`~~`, `~`, `^`, `++`, `==`) pair only at their exact run length (`2` for `~~`, `++`, `==`; `1` for `~`, `^`). Longer runs and separator lines such as `====`, `++++`, `~~~~`, `^^`, and `~~~x~~~` stay literal as a whole.
+- Superscript (`^...^`) and subscript (`~...~`) hold no spaces, tabs, or line breaks (` `, `\t`, `\n`, `\r`), so ordinary text such as `x^2 + y^2` and `10~20 und 30~40` stays literal. Use a no-break space (`\u00A0`) for a multi-word script (for example `^a\u00A0b^`). Whitespace inside a link's destination or title does not disqualify a script (`^[1](https://example.com "Note 1")^` stays superscript).
 
 ```
 *italic*              ✅    * italic *          ❌
