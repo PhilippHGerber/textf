@@ -965,6 +965,11 @@ class TextfTokenizer {
   /// inside a word: it opens only if it is not right-flanking or follows
   /// punctuation, and closes only if it is not left-flanking or precedes
   /// punctuation.
+  ///
+  /// Single [kCaret] (`^`) and [kTilde] (`~`) runs are exempt from the
+  /// punctuation flanking check so attached script forms like `Task^✅^`,
+  /// `x^-1^`, and `Claim^(1)^` pair normally; `~~` (`runLength == 2`) still
+  /// follows the full rule.
   DelimiterRunToken _delimiterRunToken(
     String text,
     int charCode,
@@ -975,6 +980,16 @@ class TextfTokenizer {
     final after = pos + runLength;
     final nextIsSpace = after >= totalLength || _isWhitespace(text.codeUnitAt(after));
     final prevIsSpace = pos == 0 || _isWhitespace(text.codeUnitAt(pos - 1));
+    final bool isScript = runLength == 1 && (charCode == kCaret || charCode == kTilde);
+    if (isScript) {
+      return DelimiterRunToken(
+        charCode,
+        position: pos,
+        length: runLength,
+        canOpen: !nextIsSpace,
+        canClose: !prevIsSpace,
+      );
+    }
     final nextIsPunct = !nextIsSpace && _isPunctuation(_codePointAt(text, after, totalLength));
     final prevIsPunct = !prevIsSpace && _isPunctuation(_codePointBefore(text, pos));
 

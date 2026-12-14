@@ -118,6 +118,23 @@ void main() {
       expect(_render('Price^, cost^ and fee'), 'Price^, cost^ and fee');
     });
 
+    test('single ^ and ~ are exempt from the punctuation flanking check', () {
+      expect(_render('Task^✅^'), 'Task<sup>✅</sup>');
+      expect(_render('x^-1^'), 'x<sup>-1</sup>');
+      expect(_render('Claim^(1)^'), 'Claim<sup>(1)</sup>');
+      expect(_render('Note^*^'), 'Note<sup>*</sup>');
+      expect(_render('90^°^'), '90<sup>°</sup>');
+      expect(_render('A^)^B'), 'A<sup>)</sup>B');
+
+      expect(_render('Task~✅~'), 'Task<sub>✅</sub>');
+      expect(_render('x~-1~'), 'x<sub>-1</sub>');
+      expect(_render('Claim~(1)~'), 'Claim<sub>(1)</sub>');
+
+      // Strikethrough (~~) still enforces the punctuation flanking rule.
+      expect(_render('foo~~!~~bar'), 'foo~~!~~bar');
+      expect(_render('foo ~~!~~ bar'), 'foo <del>!</del> bar');
+    });
+
     test('nested emphasis inside punctuation pairs as CommonMark does', () {
       // Example 371 in shape: was <em>(</em>foo<em>)</em>.
       expect(_render('*(*foo*)*'), '<em>(foo)</em>');
