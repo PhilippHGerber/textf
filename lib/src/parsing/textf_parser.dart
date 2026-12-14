@@ -146,13 +146,11 @@ class _ParseRun with HeadingRegion {
 
   /// Derived from the *effective root style* of the render pass, not from the
   /// style of the segment being resolved.
-  @override
   final TextfPalette palette;
 
   @override
   final StringBuffer textBuffer = StringBuffer();
 
-  @override
   final List<FormatStackEntry> formatStack = [];
 
   @override

@@ -240,13 +240,11 @@ class _SpanBuildState with HeadingRegion {
   final TextStyle inactiveMarkerStyle;
   final MarkerRenderMode renderMode;
   final TextfStyleResolver resolver;
-  @override
   final TextfPalette palette;
 
   final List<InlineSpan> spans = <InlineSpan>[];
   @override
   final StringBuffer textBuffer = StringBuffer();
-  @override
   final List<FormatStackEntry> formatStack = <FormatStackEntry>[];
   final Set<int> scriptPairs = <int>{};
   final Set<int> scriptPreviewPairs = <int>{};

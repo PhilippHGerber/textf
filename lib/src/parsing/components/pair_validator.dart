@@ -171,7 +171,10 @@ class PairValidator {
     _DelimNode head, {
     required bool allowNewlineCrossing,
   }) {
-    final List<int>? nlPrefix = allowNewlineCrossing ? null : _buildNewlinePrefixSum(rawTokens);
+    final List<int> regions = _buildBlockRegions(
+      rawTokens,
+      allowNewlineCrossing: allowNewlineCrossing,
+    );
     // Stores the rawIndex lower bound per delimiter key class.
     // Using rawIndex instead of node pointers stays valid even if an intervening
     // node is removed by a later outer match.
@@ -201,7 +204,7 @@ class PairValidator {
       _DelimNode? matchedOpener;
 
       while (opener != null && opener.rawIndex > bottomRawIndex) {
-        if (nlPrefix != null && nlPrefix[closer.rawIndex] > nlPrefix[opener.rawIndex]) {
+        if (regions[closer.rawIndex] != regions[opener.rawIndex]) {
           break;
         }
 
@@ -364,7 +367,7 @@ class PairValidator {
     Map<int, int> pairs, {
     bool allowNewlineCrossing = true,
   }) {
-    List<int>? nlPrefix;
+    List<int>? regions;
     int? openIndex;
 
     for (int i = 0; i < tokens.length; i++) {
@@ -372,12 +375,10 @@ class PairValidator {
       if (token is! FormatMarkerToken || token.markerType != FormatMarkerType.code) continue;
 
       if (openIndex != null && token.canClose) {
-        if (!allowNewlineCrossing) {
-          nlPrefix ??= _buildNewlinePrefixSum(tokens);
-          if (nlPrefix[i - 1] > nlPrefix[openIndex]) {
-            if (token.canOpen) openIndex = i;
-            continue;
-          }
+        regions ??= _buildBlockRegions(tokens, allowNewlineCrossing: allowNewlineCrossing);
+        if (regions[i] != regions[openIndex]) {
+          if (token.canOpen) openIndex = i;
+          continue;
         }
         pairs[openIndex] = i;
         pairs[i] = openIndex;
@@ -388,16 +389,103 @@ class PairValidator {
     }
   }
 
-  static List<int> _buildNewlinePrefixSum(List<TextfToken> tokens) {
+  /// Assigns a monotonically non-decreasing region ID to every token in
+  /// [tokens]. Two markers can pair only when they share a region.
+  ///
+  /// When [allowNewlineCrossing] is false (the editor), every line terminator
+  /// starts a new region. When true (`Textf`), a new region starts at every
+  /// block boundary: blank lines (empty or spaces/tabs only), ATX heading
+  /// starts and ends, and thematic breaks.
+  static List<int> _buildBlockRegions(
+    List<TextfToken> tokens, {
+    required bool allowNewlineCrossing,
+  }) {
     final result = List<int>.filled(tokens.length, 0);
-    var count = 0;
+    var region = 0;
+
+    if (!allowNewlineCrossing) {
+      for (var i = 0; i < tokens.length; i++) {
+        final token = tokens[i];
+        if (token is TextToken && (token.value.contains('\n') || token.value.contains('\r'))) {
+          region++;
+        }
+        result[i] = region;
+      }
+      return result;
+    }
+
+    var inHeading = false;
+    var blankLineCandidate = false;
+    var prevWasCr = false;
+
     for (var i = 0; i < tokens.length; i++) {
       final token = tokens[i];
-      if (token is TextToken && (token.value.contains('\n') || token.value.contains('\r'))) {
-        count++;
+      switch (token) {
+        case HeadingToken():
+          region++;
+          inHeading = true;
+          blankLineCandidate = false;
+          prevWasCr = false;
+          result[i] = region;
+
+        case ThematicBreakToken():
+          region++;
+          inHeading = false;
+          blankLineCandidate = false;
+          prevWasCr = false;
+          result[i] = region;
+          region++;
+
+        case TextToken(:final value):
+          if (blankLineCandidate || inHeading || value.contains('\n') || value.contains('\r')) {
+            final int len = value.length;
+            for (var k = 0; k < len; k++) {
+              final int c = value.codeUnitAt(k);
+              if (c == kCarriageReturn) {
+                if (inHeading) {
+                  inHeading = false;
+                  region++;
+                } else if (blankLineCandidate) {
+                  region++;
+                }
+                blankLineCandidate = true;
+                prevWasCr = true;
+              } else if (c == kNewline) {
+                if (prevWasCr) {
+                  prevWasCr = false;
+                } else {
+                  if (inHeading) {
+                    inHeading = false;
+                    region++;
+                  } else if (blankLineCandidate) {
+                    region++;
+                  }
+                  blankLineCandidate = true;
+                }
+              } else if (c == kSpace || c == kTab) {
+                prevWasCr = false;
+              } else {
+                prevWasCr = false;
+                blankLineCandidate = false;
+              }
+            }
+          }
+          result[i] = region;
+
+        case HeadingSuffixToken():
+        case DelimiterRunToken():
+        case FormatMarkerToken():
+        case LinkStartToken():
+        case LinkSeparatorToken():
+        case LinkEndToken():
+        case PlaceholderToken():
+        case EscapeMarkerToken():
+          prevWasCr = false;
+          blankLineCandidate = false;
+          result[i] = region;
       }
-      result[i] = count;
     }
+
     return result;
   }
 
