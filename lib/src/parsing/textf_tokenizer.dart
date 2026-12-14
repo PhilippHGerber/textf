@@ -120,29 +120,12 @@ class TextfTokenizer {
       // Using codeUnitAt directly avoids allocating a CodeUnits wrapper list.
       final int currentChar = text.codeUnitAt(pos);
 
-      // Handle escape character
+      // Handle escape character (CommonMark §2.4): a backslash before any
+      // ASCII punctuation character disappears and the character is literal.
+      // Before any other character, including a line break, the backslash stays.
       if (currentChar == kEscape && pos + 1 < length) {
         final int nextChar = text.codeUnitAt(pos + 1);
-        // Check if next char is a formatting character, link char, or placeholder brace
-        if (nextChar == kAsterisk ||
-            nextChar == kUnderscore ||
-            nextChar == kTilde ||
-            nextChar == kBacktick ||
-            nextChar == kPlus ||
-            nextChar == kEquals ||
-            nextChar == kCaret ||
-            nextChar == kEscape ||
-            nextChar == kOpenBracket ||
-            nextChar == kCloseBracket ||
-            nextChar == kOpenParen ||
-            nextChar == kCloseParen ||
-            nextChar == kOpenBrace ||
-            nextChar == kCloseBrace ||
-            nextChar == kHash ||
-            // `\-` escapes the thematic-break marker: emitting the escape marker
-            // on the `\` breaks the line-start marker run so `\---` renders as
-            // the literal text `---` rather than a rule (`spec.txt:1263`).
-            nextChar == kDash) {
+        if (_isAsciiPunctuation(nextChar)) {
           addTextToken(textStart, pos);
           tokens
             // 1. Emit the backslash as a distinct marker token
@@ -915,14 +898,19 @@ class TextfTokenizer {
   /// counts as punctuation for flanking. Used only for non-ASCII neighbours.
   static final RegExp _unicodePunctuation = RegExp(r'[\p{P}\p{S}]', unicode: true);
 
+  /// Returns whether [codePoint] is an ASCII punctuation character as defined
+  /// by CommonMark §2.4 (`!`..`/`, `:`..`@`, `[`..`` ` ``, `{`..`~`).
+  bool _isAsciiPunctuation(int codePoint) =>
+      (codePoint >= kAsciiPunctuationStart1 && codePoint <= kAsciiPunctuationEnd1) ||
+      (codePoint >= kAsciiPunctuationStart2 && codePoint <= kAsciiPunctuationEnd2) ||
+      (codePoint >= kAsciiPunctuationStart3 && codePoint <= kAsciiPunctuationEnd3) ||
+      (codePoint >= kAsciiPunctuationStart4 && codePoint <= kAsciiPunctuationEnd4);
+
   /// Returns whether [codePoint] is punctuation as CommonMark defines it for
   /// flanking: Unicode categories P and S.
   bool _isPunctuation(int codePoint) {
     if (codePoint < kFirstNonAsciiCodePoint) {
-      return (codePoint >= kAsciiPunctuationStart1 && codePoint <= kAsciiPunctuationEnd1) ||
-          (codePoint >= kAsciiPunctuationStart2 && codePoint <= kAsciiPunctuationEnd2) ||
-          (codePoint >= kAsciiPunctuationStart3 && codePoint <= kAsciiPunctuationEnd3) ||
-          (codePoint >= kAsciiPunctuationStart4 && codePoint <= kAsciiPunctuationEnd4);
+      return _isAsciiPunctuation(codePoint);
     }
     return _unicodePunctuation.hasMatch(String.fromCharCode(codePoint));
   }

@@ -36,7 +36,7 @@ Any other Markdown (lists, tables, images, fenced code, HTML) renders as plain t
 - **Flanking**: a marker hugs its text. `*italic*` formats, `* italic *` stays literal, so `2 * 3` and `* item` are safe.
 - **Nesting** goes two levels deep (`**bold _italic_**`); a third level renders its markers as plain text.
 - **Unpaired** markers render as plain text and the rest of the string still formats.
-- **Escape** with a backslash in a raw string: `r'\*literal\* \{not_a_key}'`.
+- **Escape** (CommonMark §2.4): a backslash before any ASCII punctuation character disappears and the character is literal (`r'\*literal\* \{not_a_key} 1\. a \| b'`); before any other character (`\d`) or inside code spans, the backslash stays. Double backslashes before punctuation in literal paths: `C:\.config` renders as `C:.config` and needs `C:\\.config`.
 - **Code spans** are literal: nothing formats inside `` `…` `` and backslashes stay. Wrap a backtick in a longer run: ``` ``a`b`` ```.
 
 ## `Textf`

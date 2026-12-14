@@ -112,8 +112,9 @@ const int kMinThematicBreakRun = 3;
 /// `spec.txt:1128`). 4+ leading spaces disqualify the line.
 const int kMaxThematicBreakIndent = 3;
 
-/// Bounds of the four ASCII punctuation ranges CommonMark counts as
-/// punctuation for flanking: `!`..`/`, `:`..`@`, `[`..`` ` ``, `{`..`~`.
+/// Bounds of the four ASCII punctuation ranges defined by CommonMark
+/// (flanking and §2.4 backslash escapes): `!`..`/`, `:`..`@`, `[`..`` ` ``,
+/// `{`..`~`.
 const int kAsciiPunctuationStart1 = 0x21;
 
 /// End of the first ASCII punctuation range (`/`).

@@ -119,7 +119,7 @@ These elements map directly to Flutter's `TextSpan` and are the primary focus of
 | **Strong Emphasis**   | `**bold**` or `__bold__`  |   ✅   |                                               |
 | **Code Spans**        | `` `inline code` ``       |   ✅   |                                               |
 | **Inline Links**      | `[text](https://url.com)` |   ✅   | Supports nested formatting inside link text   |
-| **Backslash Escapes** | `\*literal asterisks\*`   |   ✅   | Supported for all marker characters           |
+| **Backslash Escapes** | `\*literal asterisks\*`   |   ✅   | All ASCII punctuation (CommonMark §2.4)       |
 | **Images**            | `![alt](url.png)`         |   ❌   | Use `{key}` widget placeholders instead       |
 | **Reference Links**   | `[text][label]`           |   ❌   | Requires multi-pass definition lookup         |
 | **Autolinks**         | `<https://url.com>`       |   ❌   | Standard inline links `[text](url)` preferred |
@@ -236,12 +236,14 @@ Code spans follow CommonMark. A run of backticks opens a code span, and the next
 
 ### Escaping
 
-Use a backslash to render any marker literally. You can escape formatting markers as well as placeholders:
+Backslash escapes follow CommonMark (§2.4): a backslash before any ASCII punctuation character (`!"#$%&'()*+,-./:;<=>?@[\]^_`{|}~`) disappears and the character renders literally — not only before textf's own markers. Before any other character (`\d`) and inside code spans (`` `\*` ``), the backslash stays literal.
 
 ```dart
-Textf(r'\**not bold\** and \{not_a_placeholder}')
-// renders: **not bold** and {not_a_placeholder}
+Textf(r'\**not bold\**, \{not_a_placeholder}, 1\. item, a \| b, \"quoted\"')
+// renders: **not bold**, {not_a_placeholder}, 1. item, a | b, "quoted"
 ```
+
+Because every ASCII punctuation character is escapable, literal backslashes before punctuation must be doubled — for example, a Windows path like `C:\.config` renders as `C:.config` and should be written as `C:\\.config`.
 
 **Translated and user-facing strings.** Translators often write characters that textf reads as syntax. Escape them when they should stay literal:
 
