@@ -65,16 +65,16 @@ class TextfTokenCache {
     required bool allowNewlineCrossing,
     required bool asLinkText,
   }) {
-    final tokens = _tokenizer.tokenize(
+    final rawTokens = _tokenizer.tokenize(
       text,
       allowNewlineCrossing: allowNewlineCrossing,
       asLinkText: asLinkText,
     );
-    final validPairs = PairValidator.identifyPairs(
-      tokens,
+    final (:tokens, :pairs) = PairValidator.identifyPairs(
+      rawTokens,
       allowNewlineCrossing: allowNewlineCrossing,
     );
-    return TokenCacheEntry(tokens, validPairs);
+    return TokenCacheEntry(tokens, pairs);
   }
 
   /// Clears the shared token cache.

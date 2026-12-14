@@ -91,6 +91,52 @@ final class FormatMarkerToken extends TextfToken {
       'canOpen: $canOpen, canClose: $canClose)';
 }
 
+/// A maximal run of a single formatting delimiter character (`*`, `_`, `~`,
+/// `^`, `+` of length ≥ 2, or `=` of length ≥ 2), handed whole to the pairing
+/// step so it can cut markers once pairing is known.
+final class DelimiterRunToken extends TextfToken {
+  /// Creates a delimiter run token.
+  const new(
+    this.charCode, {
+    required super.position,
+    required super.length,
+    required this.canOpen,
+    required this.canClose,
+    required this.prevIsSpace,
+    required this.prevIsPunct,
+    required this.nextIsSpace,
+    required this.nextIsPunct,
+  });
+
+  /// UTF-16 code unit of the repeated delimiter character (e.g., `kAsterisk`).
+  final int charCode;
+
+  /// Whether this run can act as an opening delimiter (CommonMark left-flanking,
+  /// with the underscore intraword rule applied when [charCode] is `_`).
+  final bool canOpen;
+
+  /// Whether this run can act as a closing delimiter (CommonMark right-flanking,
+  /// with the underscore intraword rule applied when [charCode] is `_`).
+  final bool canClose;
+
+  /// Whether the character immediately before the run is whitespace (or SOF).
+  final bool prevIsSpace;
+
+  /// Whether the character immediately before the run is Unicode punctuation or symbol.
+  final bool prevIsPunct;
+
+  /// Whether the character immediately after the run is whitespace (or EOF).
+  final bool nextIsSpace;
+
+  /// Whether the character immediately after the run is Unicode punctuation or symbol.
+  final bool nextIsPunct;
+
+  @override
+  String toString() =>
+      'DelimiterRunToken("${String.fromCharCode(charCode) * length}" at $position, '
+      'canOpen: $canOpen, canClose: $canClose)';
+}
+
 /// Opening square bracket `[` that begins a link structure.
 final class LinkStartToken extends TextfToken {
   /// Creates a link start token.

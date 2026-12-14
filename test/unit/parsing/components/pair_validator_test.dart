@@ -1,3 +1,5 @@
+// ignore_for_file: no-magic-number
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:textf/src/models/textf_token.dart';
 import 'package:textf/src/parsing/components/pair_validator.dart';
@@ -16,8 +18,8 @@ void main() {
     /// the surviving pairs as a set of `"opener -> closer"` strings (each
     /// pair represented once, from the lower index to the higher).
     Set<String> resolvedPairs(String text) {
-      final tokens = tokenizer.tokenize(text);
-      final pairs = PairValidator.identifyPairs(tokens);
+      final rawTokens = tokenizer.tokenize(text);
+      final (:tokens, :pairs) = PairValidator.identifyPairs(rawTokens);
       final result = <String>{};
       pairs.forEach((key, value) {
         if (key < value) {
@@ -98,8 +100,11 @@ void main() {
 
     group('allowNewlineCrossing: false (editing controller path)', () {
       Set<String> noNewline(String text) {
-        final tokens = tokenizer.tokenize(text);
-        final pairs = PairValidator.identifyPairs(tokens, allowNewlineCrossing: false);
+        final rawTokens = tokenizer.tokenize(text);
+        final (:tokens, :pairs) = PairValidator.identifyPairs(
+          rawTokens,
+          allowNewlineCrossing: false,
+        );
         final result = <String>{};
         pairs.forEach((key, value) {
           if (key < value) {
@@ -244,6 +249,74 @@ void main() {
 
       test('subscript in non-whitespace context still pairs', () {
         expect(resolvedPairs('H~2~O'), {'~ -> ~'});
+      });
+    });
+
+    // -------------------------------------------------------------------------
+    // Delimiter run cutting and legacy per-marker flanking shim
+    // -------------------------------------------------------------------------
+
+    group('delimiter run cutting shim', () {
+      test(
+        'a****b cuts into *** (canOpen=false, canClose=true) and * (canOpen=true, canClose=false)',
+        () {
+          final rawTokens = tokenizer.tokenize('a****b');
+          expect(rawTokens.whereType<DelimiterRunToken>().single.length, 4);
+
+          final (:tokens, pairs: _) = PairValidator.identifyPairs(rawTokens);
+          final markers = tokens.whereType<FormatMarkerToken>().toList();
+          expect(markers, hasLength(2));
+
+          expect(markers.first.markerType, FormatMarkerType.boldItalic);
+          expect(markers.first.value, '***');
+          expect(markers.first.position, 1);
+          expect(markers.first.canOpen, isFalse);
+          expect(markers.first.canClose, isTrue);
+
+          expect(markers[1].markerType, FormatMarkerType.italic);
+          expect(markers[1].value, '*');
+          expect(markers[1].position, 4);
+          expect(markers[1].canOpen, isTrue);
+          expect(markers[1].canClose, isFalse);
+        },
+      );
+
+      test('foo____bar reproduces legacy per-marker flanking across internal boundary', () {
+        final rawTokens = tokenizer.tokenize('foo____bar');
+        final run = rawTokens.whereType<DelimiterRunToken>().single;
+        expect(run.length, 4);
+        expect(run.canOpen, isFalse);
+        expect(run.canClose, isFalse);
+
+        final (:tokens, pairs: _) = PairValidator.identifyPairs(rawTokens);
+        final markers = tokens.whereType<FormatMarkerToken>().toList();
+        expect(markers, hasLength(2));
+
+        expect(markers.first.markerType, FormatMarkerType.boldItalic);
+        expect(markers.first.value, '___');
+        expect(markers.first.canOpen, isFalse);
+        expect(markers.first.canClose, isTrue);
+
+        expect(markers[1].markerType, FormatMarkerType.italic);
+        expect(markers[1].value, '_');
+        expect(markers[1].canOpen, isTrue);
+        expect(markers[1].canClose, isFalse);
+      });
+
+      test('odd + and = runs emit ++ / == marker followed by literal TextToken', () {
+        final plusResult = PairValidator.identifyPairs(tokenizer.tokenize('+++a'));
+        expect(plusResult.tokens.first, isA<FormatMarkerToken>());
+        expect((plusResult.tokens.first as FormatMarkerToken).value, '++');
+        expect(plusResult.tokens[1], isA<TextToken>());
+        expect((plusResult.tokens[1] as TextToken).value, '+');
+        expect(plusResult.tokens[1].position, 2);
+
+        final eqResult = PairValidator.identifyPairs(tokenizer.tokenize('===a'));
+        expect(eqResult.tokens.first, isA<FormatMarkerToken>());
+        expect((eqResult.tokens.first as FormatMarkerToken).value, '==');
+        expect(eqResult.tokens[1], isA<TextToken>());
+        expect((eqResult.tokens[1] as TextToken).value, '=');
+        expect(eqResult.tokens[1].position, 2);
       });
     });
   });

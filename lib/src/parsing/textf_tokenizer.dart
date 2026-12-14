@@ -189,164 +189,18 @@ class TextfTokenizer {
         }
       }
 
-      // Identify token patterns without semantic interpretation
-      if (currentChar == kAsterisk) {
-        // Check for bold+italic (***)
-        if (pos + 2 < length &&
-            text.codeUnitAt(pos + 1) == kAsterisk &&
-            text.codeUnitAt(pos + 2) == kAsterisk) {
-          addTextToken(textStart, pos);
-          final flags = _flankingFlags(text, pos, 3, length);
-          tokens.add(
-            FormatMarkerToken(
-              FormatMarkerType.boldItalic,
-              '***',
-              position: pos,
-              length: 3,
-              canOpen: flags.canOpen,
-              canClose: flags.canClose,
-            ),
-          );
-          pos += 3;
-          textStart = pos;
+      // Identify delimiter runs whole; pairing cuts them into markers.
+      if (currentChar == kAsterisk ||
+          currentChar == kUnderscore ||
+          currentChar == kTilde ||
+          currentChar == kCaret) {
+        int runEnd = pos + 1;
+        while (runEnd < length && text.codeUnitAt(runEnd) == currentChar) {
+          runEnd++;
         }
-        // Check for bold (**)
-        else if (pos + 1 < length && text.codeUnitAt(pos + 1) == kAsterisk) {
-          addTextToken(textStart, pos);
-          final flags = _flankingFlags(text, pos, 2, length);
-          tokens.add(
-            FormatMarkerToken(
-              FormatMarkerType.bold,
-              '**',
-              position: pos,
-              length: 2,
-              canOpen: flags.canOpen,
-              canClose: flags.canClose,
-            ),
-          );
-          pos += 2;
-          textStart = pos;
-        }
-        // Italic (*)
-        else {
-          addTextToken(textStart, pos);
-          final flags = _flankingFlags(text, pos, 1, length);
-          tokens.add(
-            FormatMarkerToken(
-              FormatMarkerType.italic,
-              '*',
-              position: pos,
-              length: 1,
-              canOpen: flags.canOpen,
-              canClose: flags.canClose,
-            ),
-          );
-          pos++;
-          textStart = pos;
-        }
-      } else if (currentChar == kUnderscore) {
-        // Check for bold+italic (___)
-        if (pos + 2 < length &&
-            text.codeUnitAt(pos + 1) == kUnderscore &&
-            text.codeUnitAt(pos + 2) == kUnderscore) {
-          addTextToken(textStart, pos);
-          final flags = _flankingFlags(text, pos, 3, length, underscore: true);
-          tokens.add(
-            FormatMarkerToken(
-              FormatMarkerType.boldItalic,
-              '___',
-              position: pos,
-              length: 3,
-              canOpen: flags.canOpen,
-              canClose: flags.canClose,
-            ),
-          );
-          pos += 3;
-          textStart = pos;
-        }
-        // Check for bold (__)
-        else if (pos + 1 < length && text.codeUnitAt(pos + 1) == kUnderscore) {
-          addTextToken(textStart, pos);
-          final flags = _flankingFlags(text, pos, 2, length, underscore: true);
-          tokens.add(
-            FormatMarkerToken(
-              FormatMarkerType.bold,
-              '__',
-              position: pos,
-              length: 2,
-              canOpen: flags.canOpen,
-              canClose: flags.canClose,
-            ),
-          );
-          pos += 2;
-          textStart = pos;
-        }
-        // Italic (_)
-        else {
-          addTextToken(textStart, pos);
-          final flags = _flankingFlags(text, pos, 1, length, underscore: true);
-          tokens.add(
-            FormatMarkerToken(
-              FormatMarkerType.italic,
-              '_',
-              position: pos,
-              length: 1,
-              canOpen: flags.canOpen,
-              canClose: flags.canClose,
-            ),
-          );
-          pos++;
-          textStart = pos;
-        }
-      } else if (currentChar == kTilde) {
-        // Check for strikethrough (~~)
-        if (pos + 1 < length && text.codeUnitAt(pos + 1) == kTilde) {
-          addTextToken(textStart, pos);
-          final flags = _flankingFlags(text, pos, 2, length);
-          tokens.add(
-            FormatMarkerToken(
-              FormatMarkerType.strikethrough,
-              '~~',
-              position: pos,
-              length: 2,
-              canOpen: flags.canOpen,
-              canClose: flags.canClose,
-            ),
-          );
-          pos += 2;
-          textStart = pos;
-        } else {
-          // Single tilde for subscript
-          addTextToken(textStart, pos);
-          final flags = _flankingFlags(text, pos, 1, length);
-          tokens.add(
-            FormatMarkerToken(
-              FormatMarkerType.subscript,
-              '~',
-              position: pos,
-              length: 1,
-              canOpen: flags.canOpen,
-              canClose: flags.canClose,
-            ),
-          );
-          pos++;
-          textStart = pos;
-        }
-      } else if (currentChar == kCaret) {
-        // Caret for superscript
         addTextToken(textStart, pos);
-        final flags = _flankingFlags(text, pos, 1, length);
-        tokens.add(
-          FormatMarkerToken(
-            FormatMarkerType.superscript,
-            '^',
-            position: pos,
-            length: 1,
-            canOpen: flags.canOpen,
-            canClose: flags.canClose,
-          ),
-        );
-        pos++;
+        tokens.add(_delimiterRunToken(text, currentChar, pos, runEnd - pos, length));
+        pos = runEnd;
         textStart = pos;
       } else if (currentChar == kBacktick) {
         // Code span (CommonMark §6.1): one atomic unit from the opening run to
@@ -394,45 +248,19 @@ class TextfTokenizer {
           pos = closer + runLength;
           textStart = pos;
         }
-      } else if (currentChar == kPlus) {
-        // Check for underline (++)
-        if (pos + 1 < length && text.codeUnitAt(pos + 1) == kPlus) {
-          addTextToken(textStart, pos);
-          final flags = _flankingFlags(text, pos, 2, length);
-          tokens.add(
-            FormatMarkerToken(
-              FormatMarkerType.underline,
-              '++',
-              position: pos,
-              length: 2,
-              canOpen: flags.canOpen,
-              canClose: flags.canClose,
-            ),
-          );
-          pos += 2;
-          textStart = pos;
-        } else {
-          // Single plus treated as plain text
-          pos++;
+      } else if (currentChar == kPlus || currentChar == kEquals) {
+        int runEnd = pos + 1;
+        while (runEnd < length && text.codeUnitAt(runEnd) == currentChar) {
+          runEnd++;
         }
-      } else if (currentChar == kEquals) {
-        // Check for highlight (==)
-        if (pos + 1 < length && text.codeUnitAt(pos + 1) == kEquals) {
+        final int runLength = runEnd - pos;
+        if (runLength >= 2) {
           addTextToken(textStart, pos);
-          final flags = _flankingFlags(text, pos, 2, length);
-          tokens.add(
-            FormatMarkerToken(
-              FormatMarkerType.highlight,
-              '==',
-              position: pos,
-              length: 2,
-              canOpen: flags.canOpen,
-              canClose: flags.canClose,
-            ),
-          );
-          pos += 2;
+          tokens.add(_delimiterRunToken(text, currentChar, pos, runLength, length));
+          pos = runEnd;
           textStart = pos;
         } else {
+          // Single `+` or `=` stays inside plain TextToken.
           pos++;
         }
       } else if (currentChar == kOpenBracket && !asLinkText) {
@@ -960,28 +788,27 @@ class TextfTokenizer {
       ((high - kHighSurrogateStart) << kSurrogateBits) +
       (low - kLowSurrogateStart);
 
-  /// Computes left- and right-flanking flags for a marker (ADR 0009).
+  /// Builds a [DelimiterRunToken] for a maximal run of [charCode] starting at
+  /// [pos] with [runLength] characters, carrying both run-level flanking flags
+  /// (ADR 0009) and outer neighbour context.
   ///
-  /// * [pos] — start of the marker in the string.
-  /// * [tokenLength] — number of characters in the marker.
-  /// * [totalLength] — total length of the source string.
-  ///
-  /// The start and end of the text count as whitespace. A marker is
+  /// The start and end of the text count as whitespace. A run is
   /// left-flanking (`canOpen`) when the next character is not whitespace and,
   /// if it is punctuation, the previous character is whitespace or
   /// punctuation. Right-flanking (`canClose`) mirrors this.
   ///
-  /// With [underscore] set, the marker also never opens or closes inside a
-  /// word: it opens only if it is not right-flanking or follows punctuation,
-  /// and closes only if it is not left-flanking or precedes punctuation.
-  ({bool canOpen, bool canClose}) _flankingFlags(
+  /// When [charCode] is [kUnderscore], the run also never opens or closes
+  /// inside a word: it opens only if it is not right-flanking or follows
+  /// punctuation, and closes only if it is not left-flanking or precedes
+  /// punctuation.
+  DelimiterRunToken _delimiterRunToken(
     String text,
+    int charCode,
     int pos,
-    int tokenLength,
-    int totalLength, {
-    bool underscore = false,
-  }) {
-    final after = pos + tokenLength;
+    int runLength,
+    int totalLength,
+  ) {
+    final after = pos + runLength;
     final nextIsSpace = after >= totalLength || _isWhitespace(text.codeUnitAt(after));
     final prevIsSpace = pos == 0 || _isWhitespace(text.codeUnitAt(pos - 1));
     final nextIsPunct = !nextIsSpace && _isPunctuation(_codePointAt(text, after, totalLength));
@@ -989,11 +816,24 @@ class TextfTokenizer {
 
     final leftFlanking = !nextIsSpace && (!nextIsPunct || prevIsSpace || prevIsPunct);
     final rightFlanking = !prevIsSpace && (!prevIsPunct || nextIsSpace || nextIsPunct);
-    if (!underscore) return (canOpen: leftFlanking, canClose: rightFlanking);
+    final bool isUnderscore = charCode == kUnderscore;
+    final bool canOpen = isUnderscore
+        ? leftFlanking && (!rightFlanking || prevIsPunct)
+        : leftFlanking;
+    final bool canClose = isUnderscore
+        ? rightFlanking && (!leftFlanking || nextIsPunct)
+        : rightFlanking;
 
-    return (
-      canOpen: leftFlanking && (!rightFlanking || prevIsPunct),
-      canClose: rightFlanking && (!leftFlanking || nextIsPunct),
+    return DelimiterRunToken(
+      charCode,
+      position: pos,
+      length: runLength,
+      canOpen: canOpen,
+      canClose: canClose,
+      prevIsSpace: prevIsSpace,
+      prevIsPunct: prevIsPunct,
+      nextIsSpace: nextIsSpace,
+      nextIsPunct: nextIsPunct,
     );
   }
 

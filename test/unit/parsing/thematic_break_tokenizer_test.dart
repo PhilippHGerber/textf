@@ -251,10 +251,9 @@ void main() {
         final tokens = tokenizeBothModes(input);
 
         expect(breaks(tokens), isEmpty);
-        expect(
-          tokens.whereType<FormatMarkerToken>().map((m) => m.markerType),
-          everyElement(FormatMarkerType.boldItalic),
-        );
+        final runs = tokens.whereType<DelimiterRunToken>().toList();
+        expect(runs, hasLength(2));
+        expect(runs.map((m) => m.length), everyElement(3));
       });
 
       test('`***Hello` (markers then text) is not a break', () {
