@@ -316,6 +316,20 @@ void main() {
       );
       expect(FormattingUtils.stripFormatting('# [Title](https://u.test)\nbody'), 'Title\nbody');
     });
+
+    test('repeated block-boundary link starts stay linear (no O(N^2) rescan)', () {
+      const int n = 4000;
+      final urlBoundaryInput = '${'[a](u\n\n' * n}${')' * n}';
+      final textBoundaryInput = '${'[a\n\n' * n}${'](u)' * n}';
+
+      final sw = Stopwatch()..start();
+      expect(render(urlBoundaryInput), urlBoundaryInput);
+      expect(render(textBoundaryInput), textBoundaryInput);
+      sw.stop();
+
+      // Linear O(N) finishes in a few milliseconds; O(N^2) would take seconds.
+      expect(sw.elapsedMilliseconds, lessThan(1000));
+    });
   });
 
   group('Editor preserves 1:1 cursor slots across block boundaries', () {

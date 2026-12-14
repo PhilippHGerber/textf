@@ -463,32 +463,12 @@ class TextfTokenizer {
     return null;
   }
 
-  /// Whether a line that starts inside `[textStart, textEnd)` is a block
-  /// boundary: a blank line (empty or spaces/tabs only), an ATX heading, or a
-  /// thematic break.
-  ///
-  /// CommonMark parses blocks before inlines, so such a line ends the
-  /// paragraph and no inline construct crosses it. A `\r\n` pair is checked
-  /// once, at its `\n`. Runs only after a bracket/paren scan has found its
-  /// closer and walks only the range that scan just walked, so it at most
-  /// doubles the scan's cost and never changes its growth. Kept out of the
-  /// inner scan, whose hot loop it would slow down.
-  bool _spansBlockBoundary(String text, int textStart, int textEnd, int length) {
-    for (int pos = textStart; pos < textEnd; pos++) {
-      final int c = text.codeUnitAt(pos);
-      if (_isLineTerminator(c) && (_blockBoundaryAfter(text, pos, length) ?? false)) return true;
-    }
-
-    return false;
-  }
-
   /// Whether the line after the line terminator at [pos] is a block boundary
   /// (blank line, ATX heading, or thematic break), or `null` when [pos] is the
   /// `\r` of a `\r\n` pair.
   ///
   /// A `\r\n` pair is one terminator, so callers handle it once, at its `\n`.
-  /// Shared by [_spansBlockBoundary], [_indexCodeSpans], and
-  /// [_indexClosedParens].
+  /// Shared by [_tryParseLink], [_indexCodeSpans], and [_indexClosedParens].
   bool? _blockBoundaryAfter(String text, int pos, int length) {
     if (text.codeUnitAt(pos) == kCarriageReturn &&
         pos + 1 < length &&
@@ -865,8 +845,6 @@ class TextfTokenizer {
     int nestLevel = 0;
     int linkTextEnd = -1;
 
-    bool hasLineTerminator = false;
-
     while (pos < length) {
       // Inner loop for link text
       final int c = text.codeUnitAt(pos);
@@ -911,11 +889,12 @@ class TextfTokenizer {
         // the line after `\` is still checked for a block construct.
         if (pos + 1 < length && !_isLineTerminator(text.codeUnitAt(pos + 1))) pos++;
       } else if (_isLineTerminator(c)) {
-        // Check for newline crossing if not allowed
-        if (!allowNewlineCrossing) {
-          return null; // Not part of a complete single-line [text](link)
+        // Fail fast on line terminators when disallowed or when a block
+        // boundary (blank line, ATX heading, or thematic break) follows, so
+        // repeated unclosed `[` before block boundaries stay O(N).
+        if (!allowNewlineCrossing || (_blockBoundaryAfter(text, pos, length) ?? false)) {
+          return null;
         }
-        hasLineTerminator = true;
       }
       pos++;
     }
@@ -924,25 +903,22 @@ class TextfTokenizer {
       return null;
     }
 
-    if (hasLineTerminator && _spansBlockBoundary(text, linkTextStart, linkTextEnd, length)) {
-      return null;
-    }
-
     // 2. Find the end of URL ')'
     final int urlStart = linkTextEnd + 2;
     pos = urlStart;
     int urlEnd = -1;
     nestLevel = 0;
-    bool urlHasLineTerminator = false;
 
     while (pos < length) {
       final int c = text.codeUnitAt(pos);
 
       if (_isLineTerminator(c)) {
-        if (!allowNewlineCrossing) {
+        // Fail fast when newline crossing is disallowed or the opening `(` has
+        // no matching `)` before a block boundary (checked in O(1) via the
+        // parenthesis index, lazily built only on multiline URLs).
+        if (!allowNewlineCrossing || indexedClosedParens()[linkTextEnd + 1] == 0) {
           return null;
         }
-        urlHasLineTerminator = true;
       }
 
       // As in the link text, a line terminator is never escaped.
@@ -964,10 +940,6 @@ class TextfTokenizer {
     }
 
     if (urlEnd == -1) {
-      return null;
-    }
-
-    if (urlHasLineTerminator && _spansBlockBoundary(text, urlStart, urlEnd, length)) {
       return null;
     }
 
