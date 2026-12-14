@@ -1,5 +1,7 @@
 // ignore_for_file: no-magic-number
 
+import 'dart:typed_data';
+
 import '../core/constants.dart';
 import '../models/textf_token.dart';
 
@@ -49,6 +51,12 @@ class TextfTokenizer {
       allowNewlineCrossing: allowNewlineCrossing,
       asLinkText: asLinkText,
     );
+
+    // Which `(` have a closing `)`, built on the first nested `](` in a link's
+    // text: one pass over the text, so every inner-link check is O(1).
+    Uint8List? closedParens;
+    Uint8List indexedClosedParens() =>
+        closedParens ??= _indexClosedParens(text, allowNewlineCrossing: allowNewlineCrossing);
 
     // Helper to add accumulated text as a token
     void addTextToken(int start, int end) {
@@ -437,6 +445,7 @@ class TextfTokenizer {
           tokens,
           allowNewlineCrossing: allowNewlineCrossing,
           indexedCodeSpans: indexedCodeSpans,
+          indexedClosedParens: indexedClosedParens,
         );
         if (nextPos != null) {
           pos = nextPos;
@@ -781,6 +790,33 @@ class TextfTokenizer {
     );
   }
 
+  /// Marks every `(` in [text] that has a closing `)`, in one pass, so that
+  /// checking whether the URL of a `](` ends is O(1).
+  ///
+  /// Follows the URL scan in [_tryParseLink]: parentheses nest, a backslash
+  /// escapes any character but a line terminator, and with
+  /// [allowNewlineCrossing] unset no pair crosses a line terminator. The result
+  /// holds 1 at the position of each closed `(` and 0 everywhere else.
+  Uint8List _indexClosedParens(String text, {required bool allowNewlineCrossing}) {
+    final int length = text.length;
+    final closed = Uint8List(length);
+    final open = <int>[];
+    for (int pos = 0; pos < length; pos++) {
+      final int c = text.codeUnitAt(pos);
+      if (c == kOpenParen) {
+        open.add(pos);
+      } else if (c == kCloseParen) {
+        if (open.isNotEmpty) closed[open.removeLast()] = 1;
+      } else if (c == kEscape) {
+        if (pos + 1 < length && !_isLineTerminator(text.codeUnitAt(pos + 1))) pos++;
+      } else if (!allowNewlineCrossing && _isLineTerminator(c)) {
+        open.clear();
+      }
+    }
+
+    return closed;
+  }
+
   /// Whether [codeUnit] is `\n` or `\r`.
   bool _isLineTerminator(int codeUnit) => codeUnit == kNewline || codeUnit == kCarriageReturn;
 
@@ -972,6 +1008,7 @@ class TextfTokenizer {
     List<TextfToken> tokens, {
     required bool allowNewlineCrossing,
     required _CodeSpanIndex Function() indexedCodeSpans,
+    required Uint8List Function() indexedClosedParens,
   }) {
     int pos = startPos + 1; // Move past '['
 
@@ -980,16 +1017,6 @@ class TextfTokenizer {
     int nestLevel = 0;
     int linkTextEnd = -1;
 
-    // Links cannot contain links; the innermost one wins (CommonMark §6.3).
-    // An inner link is a nested `]` directly followed by a `(` whose matching
-    // `)` also lies in the link text. Tracking the paren depth, plus the depth
-    // at which the latest such URL opened, finds that within this same scan, so
-    // the check adds no work beyond the bracket scan itself. One depth suffices:
-    // the depth cannot drop below it without closing that URL, so a later URL
-    // always opens deeper.
-    int parenDepth = 0;
-    int innerUrlDepth = 0; // 0: no inner URL is open.
-    int afterNestedClose = -1; // Index right after the last nested `]`.
     bool hasLineTerminator = false;
 
     while (pos < length) {
@@ -997,10 +1024,8 @@ class TextfTokenizer {
       final int c = text.codeUnitAt(pos);
 
       // Fast path: letters, digits, spaces and most punctuation are none of
-      // the characters handled below (`\n`, `\r`, `(`, `)`, `[`, `\`, `]`, `` ` ``).
-      if ((c > kCloseBracket && c != kBacktick) ||
-          (c > kCloseParen && c < kOpenBracket) ||
-          c == kSpace) {
+      // the characters handled below (`\n`, `\r`, `[`, `\`, `]`, `` ` ``).
+      if ((c > kCloseBracket && c != kBacktick) || (c > kCarriageReturn && c < kOpenBracket)) {
         pos++;
         continue;
       }
@@ -1014,8 +1039,15 @@ class TextfTokenizer {
         nestLevel++;
       } else if (c == kCloseBracket) {
         if (nestLevel > 0) {
+          // Links cannot contain links; the innermost one wins (CommonMark
+          // §6.3). A nested `](` whose URL closes is an inner link, even when
+          // that URL ends after this link would.
+          if (pos + 1 < length &&
+              text.codeUnitAt(pos + 1) == kOpenParen &&
+              indexedClosedParens()[pos + 1] != 0) {
+            return null;
+          }
           nestLevel--;
-          afterNestedClose = pos + 1;
         } else {
           // This is the closing bracket for our link text
           linkTextEnd = pos;
@@ -1025,16 +1057,6 @@ class TextfTokenizer {
           } else {
             return null; // Not part of a complete [text](link)
           }
-        }
-      } else if (c == kOpenParen) {
-        parenDepth++;
-        if (pos == afterNestedClose) innerUrlDepth = parenDepth;
-      } else if (c == kCloseParen) {
-        if (parenDepth > 0) {
-          if (parenDepth == innerUrlDepth) {
-            return null; // The link text contains a link: the outer `[` is plain text.
-          }
-          parenDepth--;
         }
       } else if (c == kEscape) {
         // Skip the escaped character. A line terminator is never escaped, so

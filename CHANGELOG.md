@@ -18,7 +18,7 @@ Code spans now follow CommonMark (§6.1). A code span is one unit from its openi
 
 ### Fixed
 
-* **Link text:** a link no longer contains another link, a heading or a rule, as in CommonMark. In `[foo [bar](/uri)](/uri)` only `bar` is a link, and `[# a](u)` keeps the literal text `# a`. (#17)
+* **Link text:** a link no longer contains another link, a heading or a rule, as in CommonMark. In `[foo [bar](/uri)](/uri)` only `bar` is a link, and `[# a](u)` keeps the literal text `# a`. The inner link wins even when its URL ends after the outer link would: in `[a [b](c](d))` the link is `b`. (#17, thanks @babyakd for #20)
 
 ## 2.1.0
 

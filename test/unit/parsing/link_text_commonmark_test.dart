@@ -131,6 +131,20 @@ void main() {
       );
     });
 
+    test('an inner link wins even when its URL ends after the outer link would', () {
+      expect(render('[a [b](/c](d))'), '[a <a href="/c](d)">b</a>');
+      expect(render(r'[a [b](/c\)](d))'), r'[a <a href="/c\)](d)">b</a>');
+    });
+
+    test('an inner URL that never closes leaves the outer link', () {
+      expect(render('[a [b](c](/u)'), '<a href="/u">a [b](c</a>');
+      expect(render(r'[a [b](c](/u) \)'), '<a href="/u">a [b](c</a> )');
+    });
+
+    test('backticks in an inner URL are URL characters', () {
+      expect(render('[a [b](/c`)` d](/u)'), '[a <a href="/c`">b</a>` d](/u)');
+    });
+
     test('balanced brackets that form no link stay inside the link text', () {
       expect(render('[a [b] c](/u)'), '<a href="/u">a [b] c</a>');
     });
@@ -189,6 +203,9 @@ void main() {
       '[foo [bar](/uri)](/uri)': '[foo {[}<a>bar</a>{](/uri)}](/uri)',
       '[foo *[bar [baz](/uri)](/uri)*](/uri)':
           '[foo {*}[bar {[}<a>baz</a>{](/uri)}](/uri){*}](/uri)',
+      '[a [b](c](d))': '[a {[}<a>b</a>{](c](d))}',
+      // The inner URL would close only on the next line.
+      '[a [b](c](d)\n)': '{[}<a>a [b](c</a>{](d)}\n)',
       '[# a](/u)': '{[}<a># a</a>{](/u)}',
       '[---](/u)': '{[}<a>---</a>{](/u)}',
       '[a [b] c](/u)': '{[}<a>a [b] c</a>{](/u)}',
