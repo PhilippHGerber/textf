@@ -4,55 +4,45 @@ All notable changes to the `textf` package will be documented in this file.
 
 ## 3.0.0
 
+Inline parsing now follows CommonMark for emphasis, code spans, links and escapes, so some strings render differently. `TextfEditingController` and `stripFormatting` follow the same rules; the controller still shows the full source and never pairs markers across line breaks.
+
 ### Breaking changes
 
-* **Link destinations follow CommonMark (§6.3):** `[text](…)` now forms a link only when the parentheses hold a valid CommonMark destination (bare with balanced parentheses and no spaces/ASCII controls, or pointy-bracketed `<…>` without line endings) and an optional title (`"…"`, `'…'`, or `(…)`), without crossing a block boundary. `TextfEditingController` (showing the full source including titles with 1:1 cursor slots) and `stripFormatting` follow the same rules:
-  * **Invalid destinations stay literal inline text:** `siehe [1](vgl. Anhang A)` and `[1](vgl. *x*)` no longer turn into links (the latter renders italic `x`).
-  * **Titles, angle brackets, and escapes:** optional titles are recognized and dropped (`[x](http://a.b "Titel")` delivers `http://a.b`), angle brackets are stripped without percent-encoding (`[x](<http://a.b/c d>)` delivers `http://a.b/c d`), and backslash-escaped ASCII punctuation in destinations is unescaped (`[x](http://a.b/\(y\))` delivers `http://a.b/(y)`). Empty destinations (`[x]()`, `[x](<>)`) remain valid with an empty URL.
-  * **Relative URLs pass through unchanged:** `.`, `..`, and destinations starting with `./`, `../`, or `?` no longer get `https://` prepended (matching `/` and `#`).
-  * **Inner-link detection uses the same rules:** invalid inner targets do not reject an outer link (`[a [b](c d)](u)` links `a [b](c d)`), while valid inner links with unbalanced `(` inside `<…>` or a title do (`[a [b](<c(d>)](u)` and `[a [b](c "(")](u)`).
-* **Inline formatting ends at block boundaries:** no inline construct in `Textf` (formatting markers, code spans, link text, or link `(...)`) now crosses a blank line (empty or spaces/tabs only), an ATX heading, or a thematic break, matching CommonMark's block-before-inline parsing. A single line break inside a paragraph still allows formatting across it (`*a\nb*` stays italic), and formatting inside one heading line works as before. `stripFormatting` follows the same rule; `TextfEditingController` (which never pairs across line breaks) is unchanged:
-  * **Unclosed markers no longer bleed across paragraphs or headings:** `*Hinweis\n\n# Titel\n\nText* b` leaves both `*` literal and renders `Titel` as a normal heading, `*a\n\nb*` stays literal, and `# **Heading\nbody**` leaves both `**` literal instead of bolding across the heading line break.
-  * **Code spans and links stop at blank lines and block lines:** `` `a\n\nb` ``, `[a\n\nb](u)`, and `[a](u\n\nv)` stay literal; `[a](u\n# T\nv)` renders literal `[a](u`, heading `T`, then `v)`.
-* **Emphasis pairing for `*` and `_` follows CommonMark (§6.2, 0.31.2):** flanking is judged over each maximal delimiter run, `*` pairs only with `*` and `_` only with `_`, the multiple-of-3 rule applies on original run lengths, and unused delimiters stay literal. `TextfEditingController` and `stripFormatting` follow the same rules:
-  * **No cross-character pairing:** `_foo*` stays literal (was: italic `foo`), and adjacent mismatched markers such as `*_` and `__**` stay literal instead of disappearing; `foo *_*` renders `foo ` followed by italic `_` (was: `foo *`).
-  * **Shared opener/closer runs:** `**Note: *important***`, `***Achtung!* Text**`, `*foo **bar***`, `***foo** bar*`, `**foo *bar***`, `***foo* bar**`, `*foo *bar**`, and `**foo **bar****` now format as nested bold/italic instead of staying literal.
-  * **Uneven runs:** `*foo**` renders italic `foo` followed by `*`, `**foo*` renders `*` followed by italic `foo`, `***foo**` renders `*` followed by bold `foo`, and `**foo***` renders bold `foo` followed by `*` (and the `_` equivalents) instead of staying literal.
-  * **Runs of 4 or more collapse into one nesting level:** `****foo****`, `____foo____`, and `******foo******` render bold `foo` (with `boldStyle` applied once), `_____foo_____` renders bold italic `foo` (with `boldItalicStyle`), and `foo******bar*********baz` renders `foo`, bold `bar`, `***baz`. Nesting remains capped at two levels outside-in (`boldItalicStyle` applies when a single collapsed level is both bold and italic; separately opened/closed pairs like `**a *b***` combine `boldStyle` and `italicStyle`).
-  * **Overlapping `*` and `_` pairs:** first-closing wins, so `*foo _bar* baz_` renders italic `foo _bar` followed by ` baz_` and `*foo __bar *baz bim__ bam*` formats both outer italic and inner bold.
-* **Extension markers (`~~`, `~`, `^`, `++`, `==`) pair by whole delimiter runs:** all markers now share one unified delimiter stack, with exact-length matching for extensions (`2` for `~~`/`++`/`==`, `1` for `~`/`^`), no empty pairs, and first-closing-wins for overlapping pairs. `TextfEditingController` and `stripFormatting` follow the same rules:
-  * **Separator lines and bare runs stay literal:** `====`, `++++`, `~~~~`, `^^`, and `Titel\n====\nText` stay literal instead of disappearing.
-  * **Wrong-length runs stay literal as a whole:** `====x====`, `++++x++++`, `~~~~x~~~~`, `^^x^^`, and `~~~x~~~` stay literal instead of formatting `x` or splitting markers.
-  * **Overlapping pairs across all markers:** first-closing wins instead of cancelling both pairs, so `*a ~~b* c~~` renders italic `a ~~b` followed by ` c~~`, and `~~**text~~**` renders strikethrough `**text` followed by `**`.
-* **Superscript (`^...^`) and subscript (`~...~`) hold no whitespace:** scripts now form only when there is no space, tab, or line break (` `, `\t`, `\n`, `\r`) between their markers (as in Pandoc). `TextfEditingController` and `stripFormatting` follow the same rule:
-  * **Ordinary text stays literal:** `x^2 + y^2` and `10~20 und 30~40` stay literal instead of raising `2 + y` or lowering `20 und 30`; `x^2 + y^2^` renders literal `x^2 + y` followed by raised `2`.
-  * **Nested constructs:** whitespace inside a nested code span (`` ^`a b`^ ``) or a link's text (`^[a b](u)^`) disqualifies the script; whitespace inside a link's destination or title does not (`^[1](http://a.b "Quelle eins")^` stays a superscript link).
-* **Code spans follow CommonMark (§6.1):** a code span is one atomic unit from its opening backtick run to the next run of the same length, and everything inside is literal (#18):
-  * **Backslashes inside code are literal:** `` `\*` `` shows `\*` (was: `*`), and `` `foo\`bar` `` is the code `foo\` followed by ``bar` `` (was: the code ``foo`bar``). To show a backtick inside code, use a longer run around it: ``` ``a`b`` ``` shows ``a`b``.
-  * **Backtick runs:** a run of n backticks closes only at a run of exactly n. ``` ``foo`bar`` ``` is the code ``foo`bar`` (was: `foo`, the code `bar` and a stray backtick). A run with no closer is literal as a whole, so ```` ```foo`` ```` stays literal.
-  * **Nothing forms inside code:** links, formatting markers, and `{key}` placeholders inside a code span are literal text. `` `[a](u)` `` is code, not a link, and `` `{icon}` `` shows `{icon}`.
-  * **Code spans bind more tightly than links:** in ``[foo`](/uri)` ``, the code span wins and no link forms.
-  * **Spaces and line breaks in `Textf`:** one space is stripped from each side when both are present (`` ` a ` `` shows `a`), and line breaks inside a code span render as spaces. A fenced block such as ```` ```⏎code⏎``` ```` therefore renders as one inline code span. `TextfEditingController` keeps showing the source, and its code spans never cross a newline.
-  * **`stripFormatting`:** returns a code span's content as `Textf` displays it.
-* **Backslash escapes follow CommonMark (§2.4):** a backslash before any ASCII punctuation character (`!`..`/`, `:`..`@`, `[`..`` ` ``, `{`..`~`) disappears and the character renders literally, not only before textf's own markers (`1\.` shows `1.`, `a \| b` shows `a | b`, `\"x\"` shows `"x"`). Before any other character (`\d`) and inside code spans, the backslash stays literal. Link text (including screen-reader labels), `stripFormatting`, and `TextfEditingController` (dimming the backslash while preserving its cursor slot) follow the same rule.
-* **Headings are always bold by default:** ATX headings (`#`–`######`) now always set `FontWeight.bold` by default, even when the ambient text style (such as Material's normal `w400` weight) or `Textf.style` sets a font weight. Previously, headings were bold only when the effective root style set no font weight.
-* **Style options merge onto built-in defaults:** `boldStyle`, `italicStyle`, `boldItalicStyle`, `strikethroughStyle`, `underlineStyle`, `highlightStyle`, `codeStyle`, `linkStyle`, and `linkHoverStyle` now merge onto their built-in defaults (matching headings and scripts), changing only the properties they set. Precedence is per property (style option → color option → built-in default), and `strikethroughThickness` applies unless `strikethroughStyle` sets `decorationThickness`. For `linkStyle`, `strikethroughStyle`, `underlineStyle`, and `linkHoverStyle`, setting `color` without `decorationColor` also recolors the decoration line (an explicit `linkStyle.decorationColor` wins over a hover `color`).
+* **Emphasis (`*`, `_`):** pairing follows CommonMark §6.2.
+  * `*` pairs only with `*`, and `_` only with `_`: `_foo*` stays literal (was: italic `foo`).
+  * Nested and uneven runs now format: `**Note: *important***` renders as nested bold/italic, `*foo**` as italic `foo` followed by `*`.
+  * Runs of 4 or more collapse into one nesting level: `****foo****` renders as bold `foo`.
+* **Extension markers (`~~`, `~`, `^`, `++`, `==`):** only runs of the exact marker length pair, and never around nothing. `====` and `~~~x~~~` stay literal.
+* **Overlapping pairs:** the pair that closes first wins, for all markers: `*a ~~b* c~~` renders as italic `a ~~b` followed by ` c~~`.
+* **Superscript and subscript:** no whitespace is allowed between the markers, so `x^2 + y^2` and `10~20 und 30~40` stay literal.
+* **Code spans:** pairing and content follow CommonMark §6.1. (#18)
+  * Everything inside is literal, including backslashes, links, markers and `{key}` placeholders: `` `\*` `` shows `\*` (was: `*`).
+  * A run of n backticks closes only at a run of exactly n: ``` ``a`b`` ``` shows ``a`b``.
+  * One space is stripped from each side when both are present, and line breaks render as spaces.
+* **Links:** a link needs a valid CommonMark destination (§6.3).
+  * Invalid destinations stay literal: `siehe [1](vgl. Anhang A)` is no longer a link.
+  * Optional titles are dropped, `<…>` around a destination is removed, and backslash escapes are resolved: `[x](<http://a.b/c d> "Titel")` delivers `http://a.b/c d`.
+  * Relative URLs (`.`, `..`, `./…`, `../…`, `?…`) no longer get `https://` prepended.
+* **Block boundaries:** no inline formatting crosses a blank line, an ATX heading or a thematic break. `*a\n\nb*` stays literal; `*a\nb*` is still italic.
+* **Backslash escapes:** a backslash now escapes any ASCII punctuation character, not only textf's markers: `1\.` shows `1.`. Before other characters it stays literal.
+* **Headings are bold by default**, even when the ambient text style or `Textf.style` sets a font weight.
+* **Style options merge onto the built-in defaults:** options such as `linkStyle` and `codeStyle` change only the properties they set. A `color` without `decorationColor` also recolors the decoration line.
 
 ### Migration
 
-When upgrading from 2.x, check for these patterns in your strings and `TextfOptions`:
+Check your strings and `TextfOptions` for these patterns:
 
-* **Removing a link underline or code chip background:** pass `linkStyle: TextStyle(decoration: TextDecoration.none)` to drop the link underline, and `codeStyle: TextStyle(backgroundColor: Color(0x00000000))` to drop the code chip background. Previously, setting `linkStyle` or `codeStyle` without those properties dropped them automatically.
-* **Non-bold headings:** override per level via `TextfOptions`, for example `h1Style: TextStyle(fontWeight: FontWeight.w400)`.
-* **Literal backslashes before ASCII punctuation:** double the backslash (`C:\.config` now renders as `C:.config`; write `C:\\.config`).
-* **Multi-word superscripts or subscripts:** replace regular spaces inside `^…^` or `~…~` with a no-break space (`\u00A0`, e.g. `^a\u00A0b^`).
-* **Backticks inside code spans:** wrap with a longer backtick run (``` ``a`b`` ```) instead of backslash-escaping (`` `a\`b` ``).
-* **Link destinations with spaces or unbalanced parentheses:** wrap the destination in angle brackets (`[file](<https://example.com/a b>)`) or escape punctuation with `\` (`[page](https://example.com/\(1\))`).
-* **Cross-character emphasis or cross-paragraph markers:** match delimiter characters (`_foo*` → `*foo*` or `_foo_`) and close/reopen formatting around blank lines, headings, or thematic breaks.
+* **Link underline or code background removed through a style:** now set it explicitly, with `linkStyle: TextStyle(decoration: TextDecoration.none)` or `codeStyle: TextStyle(backgroundColor: Color(0x00000000))`.
+* **Non-bold headings:** set the weight per level, e.g. `h1Style: TextStyle(fontWeight: FontWeight.w400)`.
+* **Literal backslash before punctuation:** double it (`C:\\.config`).
+* **Spaces in superscripts or subscripts:** use a no-break space (`^a\u00A0b^`).
+* **Backticks in code spans:** use a longer run around them (``` ``a`b`` ```) instead of `` `a\`b` ``.
+* **Spaces or unbalanced parentheses in link destinations:** wrap the destination in angle brackets (`[file](<https://example.com/a b>)`).
+* **Mixed or cross-paragraph markers:** use matching markers (`_foo*` → `_foo_`), and close and reopen them around blank lines, headings and thematic breaks.
 
 ### Fixed
 
-* **Link text:** a link no longer contains another link, a heading or a rule, as in CommonMark. In `[foo [bar](/uri)](/uri)` only `bar` is a link, and `[# a](u)` keeps the literal text `# a`. The inner link wins even when its URL ends after the outer link would: in `[a [b](c](d))` the link is `b`. (#17, thanks @babyakd for #20)
+* **Link text:** a link no longer contains another link, a heading or a rule. In `[foo [bar](/uri)](/uri)` only `bar` is a link, and `[# a](u)` keeps the literal text `# a`. (#17, thanks @babyakd for #20)
 
 ## 2.1.0
 
