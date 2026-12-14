@@ -166,18 +166,23 @@ void main() {
       });
 
       test('resolveLinkConfiguration uses TextfOptions overrides for all fields', () {
-        final normalLinkStyleWithOptions = baseStyle.merge(optionLinkStyle);
+        final expectedLinkDecoration = TextDecoration.combine([
+          TextDecoration.underline,
+          TextDecoration.overline,
+        ]);
         final config = resolverWithOptions.resolveLinkConfiguration(baseStyle);
 
-        // Style (Precedence 1: optionLinkStyle overrides built-in default)
+        // Style (optionLinkStyle merges onto the built-in default link style)
         expect(config.style.color, optionLinkStyle.color);
-        expect(config.style.decoration, optionLinkStyle.decoration);
+        expect(config.style.decoration, expectedLinkDecoration);
+        expect(config.style.decorationColor, optionLinkStyle.color);
         expect(config.style.fontSize, baseStyle.fontSize);
 
         // Hover style (merges optionLinkHoverStyle onto normal link style)
         expect(config.hoverStyle.color, optionLinkHoverStyle.color);
+        expect(config.hoverStyle.decorationColor, optionLinkHoverStyle.color);
         expect(config.hoverStyle.letterSpacing, optionLinkHoverStyle.letterSpacing);
-        expect(config.hoverStyle.decoration, normalLinkStyleWithOptions.decoration);
+        expect(config.hoverStyle.decoration, expectedLinkDecoration);
         expect(config.hoverStyle.fontSize, baseStyle.fontSize);
 
         // Cursor & callbacks & alignment
@@ -385,12 +390,12 @@ void main() {
 
         final resolvedLink = resolver.resolveLinkConfiguration(baseStyle).style;
         expect(resolvedLink.decoration, parentLinkStyle.decoration); // From parent
-        // An explicit linkStyle (even one without a color) replaces the default link style,
-        // so the color comes from merging baseStyle with the option style.
+        // An explicit linkStyle merges onto the built-in default link style,
+        // so omitting color keeps the default link color.
         expect(
           resolvedLink.color,
-          baseStyle.color,
-          reason: "Color should be from baseStyle as parentLinkStyle didn't set it.",
+          defaultLinkColor,
+          reason: "Color should keep the default link color as parentLinkStyle didn't set it.",
         );
 
         final resolvedItalic = resolver.resolveStyle(FormatMarkerType.italic, baseStyle, palette);

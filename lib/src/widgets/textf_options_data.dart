@@ -54,7 +54,8 @@ class TextfOptionsData {
 
   // Script factors (Nearest wins)
   /// A specific thickness for the strikethrough line decoration.
-  /// This property is **only used if `strikethroughStyle` is `null`**.
+  ///
+  /// Applies unless [strikethroughStyle] sets `decorationThickness`.
   final double? strikethroughThickness;
 
   /// Custom baseline offset factor for superscript text.
@@ -81,67 +82,67 @@ class TextfOptionsData {
   /// If null, defaults to 0.6.
   final double? scriptFontSizeFactor;
 
-  // Styles (Merged down the tree)
+  // Styles (Merged down the tree and onto built-in defaults)
   /// The [TextStyle] for link text (`[text](url)`) in its normal (non-hovered) state.
-  /// Merged onto the base style if provided.
+  /// Merged onto the built-in link default if provided.
   final TextStyle? linkStyle;
 
   /// The [TextStyle] for link text when hovered.
-  /// This style is merged on top of the link's final normal style.
+  /// Merged on top of the link's resolved normal style.
   final TextStyle? linkHoverStyle;
 
   /// The [TextStyle] for bold text (`**bold**` or `__bold__`).
-  /// Merged onto the base style if provided.
+  /// Merged onto the built-in bold default if provided.
   final TextStyle? boldStyle;
 
   /// The [TextStyle] for italic text (`*italic*` or `_italic_`).
-  /// Merged onto the base style if provided.
+  /// Merged onto the built-in italic default if provided.
   final TextStyle? italicStyle;
 
   /// The [TextStyle] for bold and italic text (`***both***` or `___both___`).
-  /// Merged onto the base style if provided.
+  /// Merged onto the built-in bold-italic default if provided.
   final TextStyle? boldItalicStyle;
 
   /// The [TextStyle] for strikethrough text (`~~strike~~`).
-  /// Merged onto the base style if provided.
+  /// Merged onto the built-in strikethrough default if provided.
   final TextStyle? strikethroughStyle;
 
   /// The [TextStyle] for inline code text (`` `code` ``).
-  /// Merged onto the base style if provided.
+  /// Merged onto the built-in code default if provided.
   final TextStyle? codeStyle;
 
   /// The [TextStyle] for underlined text (`++underline++`).
-  /// Merged onto the base style if provided.
+  /// Merged onto the built-in underline default if provided.
   final TextStyle? underlineStyle;
 
   /// The [TextStyle] for highlighted text (`==highlight==`).
-  /// Merged onto the base style if provided.
+  /// Merged onto the built-in highlight default if provided.
   final TextStyle? highlightStyle;
 
   /// The [TextStyle] for superscript text (`^superscript^`).
-  /// Merged onto the base style if provided.
+  /// Merged onto the built-in superscript default if provided.
   final TextStyle? superscriptStyle;
 
   /// The [TextStyle] for subscript text (`~subscript~`).
-  /// Merged onto the base style if provided.
+  /// Merged onto the built-in subscript default if provided.
   final TextStyle? subscriptStyle;
 
-  /// The [TextStyle] for level-1 headings (`# H1`). Merged onto the base style.
+  /// The [TextStyle] for level-1 headings (`# H1`). Merged onto the built-in heading default.
   final TextStyle? h1Style;
 
-  /// The [TextStyle] for level-2 headings (`## H2`). Merged onto the base style.
+  /// The [TextStyle] for level-2 headings (`## H2`). Merged onto the built-in heading default.
   final TextStyle? h2Style;
 
-  /// The [TextStyle] for level-3 headings (`### H3`). Merged onto the base style.
+  /// The [TextStyle] for level-3 headings (`### H3`). Merged onto the built-in heading default.
   final TextStyle? h3Style;
 
-  /// The [TextStyle] for level-4 headings (`#### H4`). Merged onto the base style.
+  /// The [TextStyle] for level-4 headings (`#### H4`). Merged onto the built-in heading default.
   final TextStyle? h4Style;
 
-  /// The [TextStyle] for level-5 headings (`##### H5`). Merged onto the base style.
+  /// The [TextStyle] for level-5 headings (`##### H5`). Merged onto the built-in heading default.
   final TextStyle? h5Style;
 
-  /// The [TextStyle] for level-6 headings (`###### H6`). Merged onto the base style.
+  /// The [TextStyle] for level-6 headings (`###### H6`). Merged onto the built-in heading default.
   final TextStyle? h6Style;
 
   /// Builds the widget rendered for a thematic break (`---`, `***`, `___`).

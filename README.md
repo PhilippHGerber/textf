@@ -463,7 +463,7 @@ TextfOptions(
 | `linkHoverStyle`     | Links — hover state     |
 | `h1Style`–`h6Style`  | `#` – `######` headings |
 
-A style option **replaces** the built-in style for its marker (for example, a `boldStyle` without a `fontWeight` is not bold). Heading and script styles are the exception: they merge onto the built-in heading size, bold weight, and line height (or the script size), so `h1Style: TextStyle(color: …)` keeps the heading size and bold weight, while `h1Style: TextStyle(fontWeight: FontWeight.w400)` changes the heading to normal weight. To change only a color and keep the built-in typography (the link underline, the monospace code font), use a [color option](#color-options) instead.
+A style option **merges onto** the built-in default style for its marker, changing only the properties it sets — so `boldStyle: TextStyle(color: Colors.red)` gives red **bold** text, `h1Style: TextStyle(fontWeight: FontWeight.w400)` changes a heading from its default bold weight to normal, and `codeStyle: TextStyle(color: Colors.pink)` keeps the monospace font and chip background. To remove a built-in underline on links, pass `decoration: TextDecoration.none`; to remove the default code chip, pass `backgroundColor: Color(0x00000000)`. For `linkStyle`, `strikethroughStyle` and `underlineStyle`, setting `color` without `decorationColor` also recolors the decoration line.
 
 ### Link Options
 
@@ -536,14 +536,14 @@ The link blue does not depend on the surface at all. It has a contrast of 4.51:1
 
 ### Color Options
 
-Color options tint a built-in default and keep everything else about it, such as the link underline or the monospace font stack. That is the difference from the matching style option, which replaces the default completely.
+Color options are a shorthand for tinting a built-in default (`linkColor`, `codeBackgroundColor`, `highlightColor`, `thematicBreakColor`). Because style options merge per property, a color option still applies alongside a style option that omits that color property (for example, `linkColor` together with `linkStyle: TextStyle(fontWeight: FontWeight.bold)`).
 
-| Property              | Colors                                        | Overridden by          |
-| --------------------- | --------------------------------------------- | ---------------------- |
-| `linkColor`           | Link text and its underline                   | `linkStyle`            |
-| `codeBackgroundColor` | The background behind `` `code` ``            | `codeStyle`            |
-| `highlightColor`      | The background behind `==highlight==`         | `highlightStyle`       |
-| `thematicBreakColor`  | The default `---` rule                        | `thematicBreakBuilder` |
+| Property              | Colors                                        | Overridden by                   |
+| --------------------- | --------------------------------------------- | ------------------------------- |
+| `linkColor`           | Link text and its underline                   | `linkStyle.color`               |
+| `codeBackgroundColor` | The background behind `` `code` ``            | `codeStyle.backgroundColor`     |
+| `highlightColor`      | The background behind `==highlight==`         | `highlightStyle.backgroundColor`|
+| `thematicBreakColor`  | The default `---` rule                        | `thematicBreakBuilder`          |
 
 ```dart
 TextfOptions(
@@ -557,12 +557,12 @@ Colors are applied verbatim, alpha included. Like callbacks, a color option is t
 
 ### Resolution Precedence
 
-For each formatted segment, the first of these that applies wins:
+Precedence is **per property**; for each property on a formatted segment, the first of these that sets it wins:
 
-1. **Style option** (`linkStyle`, `codeStyle`, `highlightStyle`, …): replaces the built-in style and is merged onto the surrounding text style. Heading and script style options merge onto their built-in sizes instead.
-2. **Color option** (`linkColor`, `codeBackgroundColor`, `highlightColor`): the built-in style, in that color.
+1. **Style option** (`linkStyle`, `codeStyle`, `highlightStyle`, …): merges onto the built-in default for that marker, overriding only the properties it sets.
+2. **Color option** (`linkColor`, `codeBackgroundColor`, `highlightColor`): tints the built-in default when the matching style option does not set that color property.
 3. **Neutral default**: derived from the effective root style, as in the table above.
-4. **Relative default**: the typographic fallbacks, such as bold weight, italic, and script and heading size factors.
+4. **Relative default**: the typographic defaults, such as bold weight, italic, strikethrough, underline, and script and heading size factors.
 
 For thematic breaks the order is: `thematicBreakBuilder`, then `thematicBreakColor`, then the text color at 20% opacity.
 
@@ -612,7 +612,7 @@ Verified recipes for each environment, with tests, live in the repository:
 - [`example/textf_cupertino`](https://github.com/PhilippHGerber/textf/tree/main/example/textf_cupertino): `cupertino_ui`, using `CupertinoTheme` and `CupertinoColors` in `CupertinoApp.builder`
 - [`example/textf_bare`](https://github.com/PhilippHGerber/textf/tree/main/example/textf_bare): a bare `WidgetsApp` with only a brand `linkColor`
 
-**Coming from 1.x?** The one remaining difference is code text: 1.x drew it in `colorScheme.onSurfaceVariant`, and 2.0 always uses the surrounding text color. To restore it, set a full `codeStyle` instead of `codeBackgroundColor` (a style option replaces the whole default, so include the font family and background).
+**Coming from 1.x?** The one remaining difference is code text: 1.x drew it in `colorScheme.onSurfaceVariant`, and 2.0+ always uses the surrounding text color. To restore it, pass `codeStyle: TextStyle(color: theme.colorScheme.onSurfaceVariant)` alongside `codeBackgroundColor` — `codeStyle` merges onto the built-in monospace font and background.
 
 ---
 

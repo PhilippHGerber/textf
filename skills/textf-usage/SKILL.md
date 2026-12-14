@@ -75,11 +75,11 @@ final controller = TextfEditingController(
 | Color options (`Color?`) | `linkColor`, `codeBackgroundColor`, `highlightColor`, `thematicBreakColor` |
 | Links | `onLinkTap(url, displayText)`, `onLinkHover(url, displayText, {required bool isHovering})`, `linkMouseCursor`, `linkAlignment` |
 | Scripts (`double?`) | `scriptFontSizeFactor` (0.6), `superscriptBaselineFactor` (0.4), `subscriptBaselineFactor` (0.4) |
-| Other | `strikethroughThickness` (used while `strikethroughStyle` is null), `thematicBreakBuilder(context)` (owns its own width) |
+| Other | `strikethroughThickness` (applies unless `strikethroughStyle` sets `decorationThickness`), `thematicBreakBuilder(context)` (owns its own width) |
 
-A **style option replaces** the built-in style: a `boldStyle` without a `fontWeight` is not bold, and a `codeStyle` needs its own font family and background. Heading and script styles are the exception and merge onto the built-in size. A **color option tints** the built-in style and keeps its typography, so reach for it to change only a color.
+A **style option merges onto** the built-in default for its marker, changing only the properties it sets: `boldStyle: TextStyle(color: Colors.red)` keeps the bold weight, and `codeStyle: TextStyle(color: Colors.pink)` keeps the monospace font and chip background. For `linkStyle`, `strikethroughStyle` and `underlineStyle`, setting `color` without `decorationColor` also recolors the decoration line (`linkHoverStyle` follows the same rule unless `linkStyle` sets an explicit `decorationColor`). Pass `decoration: TextDecoration.none` to remove a link underline, or `backgroundColor: Color(0x00000000)` to remove a code chip. A **color option** is a shorthand for tinting a built-in default color.
 
-Precedence, highest first: style option (or `thematicBreakBuilder`) → color option → built-in default.
+Precedence is **per property**, highest first: style option (or `thematicBreakBuilder`) → color option → built-in default.
 
 Nested `TextfOptions`: style options **merge** down the tree, so set only the properties that differ. Callbacks, cursors, color options and the builder take the **nearest** ancestor that sets them.
 

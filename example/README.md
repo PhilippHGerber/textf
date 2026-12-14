@@ -166,7 +166,7 @@ CupertinoApp(
 
 ### Custom Styles
 
-A style option replaces the built-in style for its marker.
+A style option merges onto the built-in style for its marker, changing only the properties it sets.
 
 ```dart
 TextfOptions(

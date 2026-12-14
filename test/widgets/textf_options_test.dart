@@ -520,13 +520,16 @@ void main() {
       expect(resolved!.italicStyle?.color, specificBaseStyle.color); // from base
       expect(resolved!.italicStyle?.fontSize, specificBaseStyle.fontSize); // from base
 
-      // Link: Should have base props + override props. Color comes from base as option didn't specify it.
-      expect(resolved!.linkStyle?.decoration, TextDecoration.lineThrough); // from override
+      // Link: merges onto default link style (keeps default blue and combines underline + lineThrough).
+      expect(
+        resolved!.linkStyle?.decoration,
+        TextDecoration.combine([TextDecoration.underline, TextDecoration.lineThrough]),
+      );
       expect(resolved!.linkStyle?.decorationColor, const Color(0xFFFF9800)); // from override
       expect(
         resolved!.linkStyle?.color,
-        specificBaseStyle.color, // Should be grey from base
-        reason: "Link color should be from baseStyle as option didn't specify it",
+        _neutralLinkColor,
+        reason: "Link color should keep the default link color as option didn't specify it",
       );
       expect(resolved!.linkStyle?.fontSize, specificBaseStyle.fontSize); // from base
       expect(resolved!.linkStyle?.fontFamily, specificBaseStyle.fontFamily); // from base

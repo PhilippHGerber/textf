@@ -163,5 +163,17 @@ void main() {
       expect(result.decoration, TextDecoration.lineThrough);
       expect(result.color, const Color(0xFF0000FF));
     });
+
+    test('applies link foreground Paint over span color without assertion error', () {
+      const span = TextStyle(color: Color(0xFF000000));
+      final fg = Paint()..color = const Color(0xFFF44336);
+      final link = TextStyle(foreground: fg, decoration: TextDecoration.underline);
+
+      final result = applyLinkStyleToSpan(span, link);
+
+      expect(result.foreground, fg);
+      expect(result.color, isNull);
+      expect(result.decoration, TextDecoration.underline);
+    });
   });
 }

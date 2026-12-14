@@ -43,7 +43,7 @@ that touches `Theme`, `ThemeData` or `ThemeMode`, and list `material_ui` as a di
 - A "Brand Colors" card rendering a link, inline code, a highlight and a `---` rule with the colors
   from the recipe.
 - Cards for basic formatting, links, and a `TextfOptions.linkStyle` override (a style option
-  replaces the default, so it wins over `linkColor`).
+  merges onto the default, and its color wins over `linkColor`).
 
 ## Running
 

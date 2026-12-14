@@ -81,7 +81,8 @@ TextStyle applyLinkStyleToSpan(TextStyle spanStyle, TextStyle linkAppearance) {
 
   // 3. Construct the merged style
   return spanStyle.copyWith(
-    color: linkAppearance.color ?? spanStyle.color,
+    color: linkAppearance.foreground == null ? (linkAppearance.color ?? spanStyle.color) : null,
+    foreground: linkAppearance.foreground,
     decoration: finalDecoration,
     decorationColor: finalDecorationColor,
     decorationThickness: finalDecorationThickness,
