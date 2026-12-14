@@ -1,6 +1,7 @@
 // ignore_for_file: avoid-late-keyword, no-magic-number
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:textf/src/core/constants.dart';
 import 'package:textf/src/models/textf_token.dart';
 import 'package:textf/src/parsing/textf_tokenizer.dart';
 
@@ -60,12 +61,12 @@ void main() {
     });
 
     group('Incomplete marker patterns', () {
-      test('handles single tilde as subscript marker', () {
+      test('handles single tilde as subscript delimiter run', () {
         const text = 'H~2~O';
         final tokens = tokenizer.tokenize(text);
 
         expect(
-          tokens.any((t) => t is FormatMarkerToken && t.markerType == FormatMarkerType.subscript),
+          tokens.any((t) => t is DelimiterRunToken && t.charCode == kTilde && t.length == 1),
           true,
         );
       });
@@ -142,9 +143,9 @@ void main() {
     });
 
     group('Flanking flags', () {
-      FormatMarkerToken markerAt(List<TextfToken> tokens, int position) => tokens.firstWhere(
-        (t) => t is FormatMarkerToken && t.position == position,
-      ) as FormatMarkerToken;
+      DelimiterRunToken markerAt(List<TextfToken> tokens, int position) => tokens.firstWhere(
+        (t) => t is DelimiterRunToken && t.position == position,
+      ) as DelimiterRunToken;
 
       test('bullet asterisk at SOF followed by space: canOpen=false, canClose=false', () {
         final tokens = tokenizer.tokenize('* Item');

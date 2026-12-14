@@ -431,9 +431,9 @@ class _SpanBuildState with HeadingRegion {
           textBuffer.write('{$key}');
         case HeadingToken():
           textBuffer.write(_sourceOf(token, text));
-        case HeadingSuffixToken() || ThematicBreakToken():
-          // Handled above (emitted as a dimmed marker span); this defensive
-          // branch keeps the slot count correct if ever reached.
+        case HeadingSuffixToken() || ThematicBreakToken() || DelimiterRunToken():
+          // Handled above (or cut during pairing); this defensive branch keeps
+          // the slot count correct if ever reached.
           textBuffer.write(_sourceOf(token, text));
         case EscapeMarkerToken():
           flushText();
@@ -822,7 +822,8 @@ class _SpanBuildState with HeadingRegion {
             ThematicBreakToken() ||
             LinkStartToken() ||
             LinkSeparatorToken() ||
-            LinkEndToken():
+            LinkEndToken() ||
+            DelimiterRunToken():
           // Link-text tokenization never emits these. Should one appear, write
           // its exact source characters as link-styled literal text, one
           // cursor slot each.

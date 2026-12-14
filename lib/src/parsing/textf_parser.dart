@@ -228,6 +228,11 @@ class _ParseRun with HeadingRegion {
         // Strips the `\` from the visual output.
         case EscapeMarkerToken():
           break;
+
+        // Pairing cuts every delimiter run before the parser sees the tokens;
+        // if one ever reaches here, render its raw characters as plain text.
+        case DelimiterRunToken(:final charCode, :final length):
+          textBuffer.write(String.fromCharCode(charCode) * length);
       }
       i++;
     }

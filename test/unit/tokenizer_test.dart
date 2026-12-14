@@ -1,6 +1,7 @@
 // ignore_for_file: no-magic-number
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:textf/src/core/constants.dart';
 import 'package:textf/src/models/textf_token.dart';
 import 'package:textf/src/parsing/textf_tokenizer.dart';
 
@@ -42,14 +43,14 @@ void main() {
         expect(tokens.length, 5);
         final t0 = tokens.first as TextToken;
         expect(t0.value, 'This is ');
-        final t1 = tokens[1] as FormatMarkerToken;
-        expect(t1.markerType, FormatMarkerType.bold);
-        expect(t1.value, '**');
+        final t1 = tokens[1] as DelimiterRunToken;
+        expect(t1.charCode, kAsterisk);
+        expect(t1.length, 2);
         final t2 = tokens[2] as TextToken;
         expect(t2.value, 'bold');
-        final t3 = tokens[3] as FormatMarkerToken;
-        expect(t3.markerType, FormatMarkerType.bold);
-        expect(t3.value, '**');
+        final t3 = tokens[3] as DelimiterRunToken;
+        expect(t3.charCode, kAsterisk);
+        expect(t3.length, 2);
         final t4 = tokens[4] as TextToken;
         expect(t4.value, ' text');
       });
@@ -57,20 +58,20 @@ void main() {
       test('Bold text with underscores', () {
         final tokens = tokenizer.tokenize('This is __bold__ text');
         expect(tokens.length, 5);
-        final t1 = tokens[1] as FormatMarkerToken;
-        expect(t1.markerType, FormatMarkerType.bold);
-        expect(t1.value, '__');
-        final t3 = tokens[3] as FormatMarkerToken;
-        expect(t3.markerType, FormatMarkerType.bold);
-        expect(t3.value, '__');
+        final t1 = tokens[1] as DelimiterRunToken;
+        expect(t1.charCode, kUnderscore);
+        expect(t1.length, 2);
+        final t3 = tokens[3] as DelimiterRunToken;
+        expect(t3.charCode, kUnderscore);
+        expect(t3.length, 2);
       });
 
       test('Bold marker at beginning of text', () {
         final tokens = tokenizer.tokenize('**Bold** at start');
         expect(tokens.length, 4);
-        final t0 = tokens.first as FormatMarkerToken;
-        expect(t0.markerType, FormatMarkerType.bold);
-        expect(t0.value, '**');
+        final t0 = tokens.first as DelimiterRunToken;
+        expect(t0.charCode, kAsterisk);
+        expect(t0.length, 2);
         final t1 = tokens[1] as TextToken;
         expect(t1.value, 'Bold');
       });
@@ -80,9 +81,9 @@ void main() {
         expect(tokens.length, 4);
         final t2 = tokens[2] as TextToken;
         expect(t2.value, 'bold');
-        final t3 = tokens[3] as FormatMarkerToken;
-        expect(t3.markerType, FormatMarkerType.bold);
-        expect(t3.value, '**');
+        final t3 = tokens[3] as DelimiterRunToken;
+        expect(t3.charCode, kAsterisk);
+        expect(t3.length, 2);
       });
     });
 
@@ -90,39 +91,39 @@ void main() {
       test('Italic text with asterisks', () {
         final tokens = tokenizer.tokenize('This is *italic* text');
         expect(tokens.length, 5);
-        final t1 = tokens[1] as FormatMarkerToken;
-        expect(t1.markerType, FormatMarkerType.italic);
-        expect(t1.value, '*');
-        final t3 = tokens[3] as FormatMarkerToken;
-        expect(t3.markerType, FormatMarkerType.italic);
-        expect(t3.value, '*');
+        final t1 = tokens[1] as DelimiterRunToken;
+        expect(t1.charCode, kAsterisk);
+        expect(t1.length, 1);
+        final t3 = tokens[3] as DelimiterRunToken;
+        expect(t3.charCode, kAsterisk);
+        expect(t3.length, 1);
       });
 
       test('Italic text with underscores', () {
         final tokens = tokenizer.tokenize('This is _italic_ text');
         expect(tokens.length, 5);
-        final t1 = tokens[1] as FormatMarkerToken;
-        expect(t1.markerType, FormatMarkerType.italic);
-        expect(t1.value, '_');
-        final t3 = tokens[3] as FormatMarkerToken;
-        expect(t3.markerType, FormatMarkerType.italic);
-        expect(t3.value, '_');
+        final t1 = tokens[1] as DelimiterRunToken;
+        expect(t1.charCode, kUnderscore);
+        expect(t1.length, 1);
+        final t3 = tokens[3] as DelimiterRunToken;
+        expect(t3.charCode, kUnderscore);
+        expect(t3.length, 1);
       });
 
       test('Italic marker at beginning of text', () {
         final tokens = tokenizer.tokenize('*Italic* at start');
         expect(tokens.length, 4);
-        final t0 = tokens.first as FormatMarkerToken;
-        expect(t0.markerType, FormatMarkerType.italic);
-        expect(t0.value, '*');
+        final t0 = tokens.first as DelimiterRunToken;
+        expect(t0.charCode, kAsterisk);
+        expect(t0.length, 1);
       });
 
       test('Italic marker at end of text', () {
         final tokens = tokenizer.tokenize('End with _italic_');
         expect(tokens.length, 4);
-        final t3 = tokens[3] as FormatMarkerToken;
-        expect(t3.markerType, FormatMarkerType.italic);
-        expect(t3.value, '_');
+        final t3 = tokens[3] as DelimiterRunToken;
+        expect(t3.charCode, kUnderscore);
+        expect(t3.length, 1);
       });
     });
 
@@ -130,23 +131,23 @@ void main() {
       test('Bold-italic text with asterisks', () {
         final tokens = tokenizer.tokenize('This is ***bold-italic*** text');
         expect(tokens.length, 5);
-        final t1 = tokens[1] as FormatMarkerToken;
-        expect(t1.markerType, FormatMarkerType.boldItalic);
-        expect(t1.value, '***');
-        final t3 = tokens[3] as FormatMarkerToken;
-        expect(t3.markerType, FormatMarkerType.boldItalic);
-        expect(t3.value, '***');
+        final t1 = tokens[1] as DelimiterRunToken;
+        expect(t1.charCode, kAsterisk);
+        expect(t1.length, 3);
+        final t3 = tokens[3] as DelimiterRunToken;
+        expect(t3.charCode, kAsterisk);
+        expect(t3.length, 3);
       });
 
       test('Bold-italic text with underscores', () {
         final tokens = tokenizer.tokenize('This is ___bold-italic___ text');
         expect(tokens.length, 5);
-        final t1 = tokens[1] as FormatMarkerToken;
-        expect(t1.markerType, FormatMarkerType.boldItalic);
-        expect(t1.value, '___');
-        final t3 = tokens[3] as FormatMarkerToken;
-        expect(t3.markerType, FormatMarkerType.boldItalic);
-        expect(t3.value, '___');
+        final t1 = tokens[1] as DelimiterRunToken;
+        expect(t1.charCode, kUnderscore);
+        expect(t1.length, 3);
+        final t3 = tokens[3] as DelimiterRunToken;
+        expect(t3.charCode, kUnderscore);
+        expect(t3.length, 3);
       });
     });
 
@@ -154,23 +155,23 @@ void main() {
       test('Strikethrough text', () {
         final tokens = tokenizer.tokenize('This is ~~strikethrough~~ text');
         expect(tokens.length, 5);
-        final t1 = tokens[1] as FormatMarkerToken;
-        expect(t1.markerType, FormatMarkerType.strikethrough);
-        expect(t1.value, '~~');
-        final t3 = tokens[3] as FormatMarkerToken;
-        expect(t3.markerType, FormatMarkerType.strikethrough);
-        expect(t3.value, '~~');
+        final t1 = tokens[1] as DelimiterRunToken;
+        expect(t1.charCode, kTilde);
+        expect(t1.length, 2);
+        final t3 = tokens[3] as DelimiterRunToken;
+        expect(t3.charCode, kTilde);
+        expect(t3.length, 2);
       });
 
-      test('Single tilde is recognized as subscript marker', () {
+      test('Single tilde is recognized as subscript delimiter run', () {
         final tokens = tokenizer.tokenize('This is ~subscript~ text');
         expect(tokens.length, 5);
-        final t1 = tokens[1] as FormatMarkerToken;
-        expect(t1.markerType, FormatMarkerType.subscript);
-        expect(t1.value, '~');
-        final t3 = tokens[3] as FormatMarkerToken;
-        expect(t3.markerType, FormatMarkerType.subscript);
-        expect(t3.value, '~');
+        final t1 = tokens[1] as DelimiterRunToken;
+        expect(t1.charCode, kTilde);
+        expect(t1.length, 1);
+        final t3 = tokens[3] as DelimiterRunToken;
+        expect(t3.charCode, kTilde);
+        expect(t3.length, 1);
       });
     });
 
@@ -178,23 +179,49 @@ void main() {
       test('Superscript text', () {
         final tokens = tokenizer.tokenize('This is ^superscript^ text');
         expect(tokens.length, 5);
-        final t1 = tokens[1] as FormatMarkerToken;
-        expect(t1.markerType, FormatMarkerType.superscript);
-        expect(t1.value, '^');
-        final t3 = tokens[3] as FormatMarkerToken;
-        expect(t3.markerType, FormatMarkerType.superscript);
-        expect(t3.value, '^');
+        final t1 = tokens[1] as DelimiterRunToken;
+        expect(t1.charCode, kCaret);
+        expect(t1.length, 1);
+        final t3 = tokens[3] as DelimiterRunToken;
+        expect(t3.charCode, kCaret);
+        expect(t3.length, 1);
       });
 
       test('Subscript text', () {
         final tokens = tokenizer.tokenize('This is ~subscript~ text');
         expect(tokens.length, 5);
-        final t1 = tokens[1] as FormatMarkerToken;
-        expect(t1.markerType, FormatMarkerType.subscript);
-        expect(t1.value, '~');
-        final t3 = tokens[3] as FormatMarkerToken;
-        expect(t3.markerType, FormatMarkerType.subscript);
-        expect(t3.value, '~');
+        final t1 = tokens[1] as DelimiterRunToken;
+        expect(t1.charCode, kTilde);
+        expect(t1.length, 1);
+        final t3 = tokens[3] as DelimiterRunToken;
+        expect(t3.charCode, kTilde);
+        expect(t3.length, 1);
+      });
+    });
+
+    group('Whole Delimiter Runs', () {
+      test('Emits runs of length 4+ whole for every delimiter character', () {
+        for (final entry in const <int, String>{
+          kAsterisk: '****',
+          kUnderscore: '_____',
+          kTilde: '~~~~',
+          kCaret: '^^^^',
+          kPlus: '++++',
+          kEquals: '====',
+        }.entries) {
+          final tokens = tokenizer.tokenize('a${entry.value}b');
+          expect(tokens, hasLength(3), reason: entry.value);
+          final run = tokens[1] as DelimiterRunToken;
+          expect(run.charCode, entry.key);
+          expect(run.position, 1);
+          expect(run.length, entry.value.length);
+        }
+      });
+
+      test('Keeps single + and = inside plain TextToken', () {
+        final tokens = tokenizer.tokenize('a + b = c');
+        expect(tokens, hasLength(1));
+        expect((tokens.single as TextToken).value, 'a + b = c');
       });
     });
 
@@ -325,22 +352,22 @@ void main() {
       test('Bold with nested italic using different marker types', () {
         final tokens = tokenizer.tokenize('**Bold with _nested italic_**');
         expect(tokens.length, 6);
-        final t0 = tokens.first as FormatMarkerToken;
-        expect(t0.markerType, FormatMarkerType.bold);
-        expect(t0.value, '**');
+        final t0 = tokens.first as DelimiterRunToken;
+        expect(t0.charCode, kAsterisk);
+        expect(t0.length, 2);
         final t1 = tokens[1] as TextToken;
         expect(t1.value, 'Bold with ');
-        final t2 = tokens[2] as FormatMarkerToken;
-        expect(t2.markerType, FormatMarkerType.italic);
-        expect(t2.value, '_');
+        final t2 = tokens[2] as DelimiterRunToken;
+        expect(t2.charCode, kUnderscore);
+        expect(t2.length, 1);
         final t3 = tokens[3] as TextToken;
         expect(t3.value, 'nested italic');
-        final t4 = tokens[4] as FormatMarkerToken;
-        expect(t4.markerType, FormatMarkerType.italic);
-        expect(t4.value, '_');
-        final t5 = tokens[5] as FormatMarkerToken;
-        expect(t5.markerType, FormatMarkerType.bold);
-        expect(t5.value, '**');
+        final t4 = tokens[4] as DelimiterRunToken;
+        expect(t4.charCode, kUnderscore);
+        expect(t4.length, 1);
+        final t5 = tokens[5] as DelimiterRunToken;
+        expect(t5.charCode, kAsterisk);
+        expect(t5.length, 2);
       });
 
       test('Bold with nested italic using same marker type (fails)', () {
@@ -359,11 +386,11 @@ void main() {
 
         // Check each formatting type appears
         expect(
-          tokens.any((t) => t is FormatMarkerToken && t.markerType == FormatMarkerType.bold),
+          tokens.any((t) => t is DelimiterRunToken && t.charCode == kAsterisk && t.length == 2),
           true,
         );
         expect(
-          tokens.any((t) => t is FormatMarkerToken && t.markerType == FormatMarkerType.italic),
+          tokens.any((t) => t is DelimiterRunToken && t.charCode == kAsterisk && t.length == 1),
           true,
         );
         expect(
@@ -371,9 +398,7 @@ void main() {
           true,
         );
         expect(
-          tokens.any(
-            (t) => t is FormatMarkerToken && t.markerType == FormatMarkerType.strikethrough,
-          ),
+          tokens.any((t) => t is DelimiterRunToken && t.charCode == kTilde && t.length == 2),
           true,
         );
       });
@@ -381,10 +406,10 @@ void main() {
       test('Adjacent markers', () {
         final tokens = tokenizer.tokenize('**Bold**_Italic_');
         expect(tokens.length, 6);
-        expect(tokens.first, isA<FormatMarkerToken>());
-        expect(tokens[2], isA<FormatMarkerToken>());
-        expect(tokens[3], isA<FormatMarkerToken>());
-        expect(tokens[5], isA<FormatMarkerToken>());
+        expect(tokens.first, isA<DelimiterRunToken>());
+        expect(tokens[2], isA<DelimiterRunToken>());
+        expect(tokens[3], isA<DelimiterRunToken>());
+        expect(tokens[5], isA<DelimiterRunToken>());
       });
 
       test('Mixed markers with whitespace', () {
@@ -395,26 +420,26 @@ void main() {
       test('Potential nested formatting (tokenizer handles without validation)', () {
         final tokens = tokenizer.tokenize('**Bold with _nested italic_**');
         expect(tokens.length, 6);
-        expect(tokens.first, isA<FormatMarkerToken>());
-        expect(tokens[2], isA<FormatMarkerToken>());
-        expect(tokens[4], isA<FormatMarkerToken>());
-        expect(tokens[5], isA<FormatMarkerToken>());
+        expect(tokens.first, isA<DelimiterRunToken>());
+        expect(tokens[2], isA<DelimiterRunToken>());
+        expect(tokens[4], isA<DelimiterRunToken>());
+        expect(tokens[5], isA<DelimiterRunToken>());
       });
 
       test('Unmatched opening markers', () {
         final tokens = tokenizer.tokenize('This **is unmatched');
         expect(tokens.length, 3);
-        final t1 = tokens[1] as FormatMarkerToken;
-        expect(t1.markerType, FormatMarkerType.bold);
-        expect(t1.value, '**');
+        final t1 = tokens[1] as DelimiterRunToken;
+        expect(t1.charCode, kAsterisk);
+        expect(t1.length, 2);
       });
 
       test('Unmatched closing markers', () {
         final tokens = tokenizer.tokenize('This is unmatched**');
         expect(tokens.length, 2);
-        final t1 = tokens[1] as FormatMarkerToken;
-        expect(t1.markerType, FormatMarkerType.bold);
-        expect(t1.value, '**');
+        final t1 = tokens[1] as DelimiterRunToken;
+        expect(t1.charCode, kAsterisk);
+        expect(t1.length, 2);
       });
     });
 
@@ -451,8 +476,8 @@ void main() {
         );
         expect(tokens.length, 5);
         expect(tokens.first, isA<TextToken>());
-        expect(tokens[1], isA<FormatMarkerToken>());
-        expect(tokens[3], isA<FormatMarkerToken>());
+        expect(tokens[1], isA<DelimiterRunToken>());
+        expect(tokens[3], isA<DelimiterRunToken>());
       });
 
       test('Very long input with no formatting', () {

@@ -273,8 +273,8 @@ void main() {
 
         expect(headings(tokens), hasLength(1));
         expect(
-          tokens.whereType<FormatMarkerToken>().map((m) => m.markerType),
-          containsAll(<FormatMarkerType>[FormatMarkerType.bold, FormatMarkerType.italic]),
+          tokens.whereType<DelimiterRunToken>().map((m) => m.length),
+          containsAll(<int>[2, 1]),
         );
       });
 
