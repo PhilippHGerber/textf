@@ -6,6 +6,10 @@ All notable changes to the `textf` package will be documented in this file.
 
 ### Breaking changes
 
+* **Style options merge onto built-in defaults:** `boldStyle`, `italicStyle`, `boldItalicStyle`, `strikethroughStyle`, `underlineStyle`, `highlightStyle`, `codeStyle`, `linkStyle` and `linkHoverStyle` now merge onto their built-in defaults (matching headings and scripts), changing only the properties they set. Precedence is per property (style option → color option → built-in default), and `strikethroughThickness` applies unless `strikethroughStyle` sets `decorationThickness`. For `linkStyle`, `strikethroughStyle`, `underlineStyle` and `linkHoverStyle`, setting `color` without `decorationColor` also recolors the decoration line (an explicit `linkStyle.decorationColor` wins over a hover `color`).
+  * **Removing a link underline:** pass `linkStyle: TextStyle(decoration: TextDecoration.none)`. Previously, setting any `linkStyle` without `decoration` dropped the underline.
+  * **Removing a code chip background:** pass `codeStyle: TextStyle(backgroundColor: Color(0x00000000))`. Previously, setting any `codeStyle` without `backgroundColor` dropped the background.
+
 Code spans now follow CommonMark (§6.1). A code span is one unit from its opening backtick run to the next run of the same length, and everything inside is literal. Strings that relied on the old behavior render differently: (#18)
 
 * **Backslashes inside code are literal:** `` `\*` `` shows `\*` (was: `*`), and `` `foo\`bar` `` is the code `foo\` followed by ``bar` `` (was: the code ``foo`bar``). To show a backtick inside code, use a longer run around it: ``` ``a`b`` ``` shows ``a`b``.

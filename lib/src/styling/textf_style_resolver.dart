@@ -15,10 +15,10 @@ import 'thematic_break.dart';
 ///
 /// It is design-system-neutral: its only state is the pre-merged
 /// [TextfOptionsData], and the colors of the built-in defaults come from the
-/// [TextfPalette] passed in per call. Styles resolve in four tiers:
+/// [TextfPalette] passed in per call. Styles resolve per property in four tiers:
 /// 1. An explicit style option (`codeStyle`, `linkStyle`, …) from the
-///    `TextfOptionsData`. It replaces the built-in default and is merged onto
-///    the base style.
+///    `TextfOptionsData`. It merges onto the built-in default style, changing
+///    only the properties it sets.
 /// 2. An explicit color option (`linkColor`, `codeBackgroundColor`,
 ///    `highlightColor`, `thematicBreakColor`). It tints the built-in default and
 ///    leaves its typography and decoration intact.
@@ -59,48 +59,48 @@ class TextfStyleResolver {
   ///
   /// Returns the final `TextStyle` to be applied.
   TextStyle resolveStyle(FormatMarkerType type, TextStyle baseStyle, TextfPalette palette) {
-    // Handle script font size adjustment first
-    TextStyle effectiveBaseStyle = baseStyle;
-
-    if (type == FormatMarkerType.superscript || type == FormatMarkerType.subscript) {
-      // Resolve the scale factor (Option -> Default)
-      final double scaleFactor =
-          _options?.scriptFontSizeFactor ?? DefaultStyles.scriptFontSizeFactor;
-
-      // Apply scaling to the base style FIRST
-      // This ensures that if the user only overrides color later, the size is already correct.
-      final double currentSize = baseStyle.fontSize ?? DefaultStyles.defaultFontSize;
-      effectiveBaseStyle = baseStyle.copyWith(fontSize: currentSize * scaleFactor);
-    }
-
-    // Get the effective style from the pre-merged TextfOptionsData first.
+    final TextStyle defaultStyle = _defaultStyleForType(type, baseStyle, palette);
     final TextStyle? optionsStyle = _getStyleFromOptions(type);
 
-    if (optionsStyle != null) {
-      // Precedence 1: Use the style derived from TextfOptions
-      return mergeTextStyles(effectiveBaseStyle, optionsStyle);
-    } else {
-      // Precedence 2–4: no style option; color option, neutral or relative default
-      switch (type) {
-        case FormatMarkerType.bold:
-          return _defaultBoldStyle(effectiveBaseStyle); // Relative default
-        case FormatMarkerType.italic:
-          return _defaultItalicStyle(effectiveBaseStyle); // Relative default
-        case FormatMarkerType.boldItalic:
-          return _defaultBoldItalicStyle(effectiveBaseStyle); // Relative default
-        case FormatMarkerType.strikethrough:
-          return _defaultStrikethroughStyle(effectiveBaseStyle); // Relative default
-        case FormatMarkerType.code:
-          return _defaultCodeStyle(effectiveBaseStyle, palette); // Color option or neutral
-        case FormatMarkerType.underline:
-          return _defaultUnderlineStyle(effectiveBaseStyle); // Relative default
-        case FormatMarkerType.highlight:
-          return _defaultHighlightStyle(effectiveBaseStyle, palette); // Color option or neutral
-        case FormatMarkerType.superscript:
-          return effectiveBaseStyle;
-        case FormatMarkerType.subscript:
-          return effectiveBaseStyle;
-      }
+    if (optionsStyle == null) return defaultStyle;
+    if (type == FormatMarkerType.strikethrough || type == FormatMarkerType.underline) {
+      return _mergeWithDecorationColor(defaultStyle, optionsStyle);
+    }
+    return mergeTextStyles(defaultStyle, optionsStyle);
+  }
+
+  /// Merges [optionsStyle] onto [defaultStyle] and lets an overridden `color`
+  /// drive `decorationColor` when [optionsStyle] sets no `decorationColor`.
+  static TextStyle _mergeWithDecorationColor(TextStyle defaultStyle, TextStyle optionsStyle) {
+    final TextStyle merged = mergeTextStyles(defaultStyle, optionsStyle);
+    if (optionsStyle.decorationColor == null && optionsStyle.color != null) {
+      return merged.copyWith(decorationColor: optionsStyle.color);
+    }
+    return merged;
+  }
+
+  TextStyle _defaultStyleForType(FormatMarkerType type, TextStyle baseStyle, TextfPalette palette) {
+    switch (type) {
+      case FormatMarkerType.bold:
+        return _defaultBoldStyle(baseStyle);
+      case FormatMarkerType.italic:
+        return _defaultItalicStyle(baseStyle);
+      case FormatMarkerType.boldItalic:
+        return _defaultBoldItalicStyle(baseStyle);
+      case FormatMarkerType.strikethrough:
+        return _defaultStrikethroughStyle(baseStyle);
+      case FormatMarkerType.code:
+        return _defaultCodeStyle(baseStyle, palette);
+      case FormatMarkerType.underline:
+        return _defaultUnderlineStyle(baseStyle);
+      case FormatMarkerType.highlight:
+        return _defaultHighlightStyle(baseStyle, palette);
+      case FormatMarkerType.superscript:
+      case FormatMarkerType.subscript:
+        final double scaleFactor =
+            _options?.scriptFontSizeFactor ?? DefaultStyles.scriptFontSizeFactor;
+        final double currentSize = baseStyle.fontSize ?? DefaultStyles.defaultFontSize;
+        return baseStyle.copyWith(fontSize: currentSize * scaleFactor);
     }
   }
 
@@ -128,19 +128,24 @@ class TextfStyleResolver {
   }
 
   TextStyle _resolveLinkStyle(TextStyle baseStyle) {
+    final TextStyle defaultStyle = _defaultLinkStyle(baseStyle);
     final TextStyle? optionsStyle = _options?.linkStyle;
 
-    if (optionsStyle != null) {
-      return mergeTextStyles(baseStyle, optionsStyle);
-    }
-    return _defaultLinkStyle(baseStyle);
+    if (optionsStyle == null) return defaultStyle;
+    return _mergeWithDecorationColor(defaultStyle, optionsStyle);
   }
 
   TextStyle _resolveLinkHoverStyle(TextStyle normalLinkStyle) {
     final TextStyle? optionsStyle = _options?.linkHoverStyle;
 
     if (optionsStyle == null) return normalLinkStyle;
-    return mergeTextStyles(normalLinkStyle, optionsStyle);
+    final TextStyle merged = mergeTextStyles(normalLinkStyle, optionsStyle);
+    if (optionsStyle.decorationColor == null &&
+        optionsStyle.color != null &&
+        _options?.linkStyle?.decorationColor == null) {
+      return merged.copyWith(decorationColor: optionsStyle.color);
+    }
+    return merged;
   }
 
   /// Calculates the vertical padding required to achieve the script's visual

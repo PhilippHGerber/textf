@@ -210,7 +210,7 @@ class _ThemeCacheTestBody extends StatelessWidget {
             const _TestSection(
               title: '6. TextfOptions Override',
               description:
-                  'A linkStyle replaces the default and wins over linkColor, so it stays orange',
+                  'A linkStyle merges onto the default and its color wins over linkColor, so it stays orange',
               child: TextfOptions(
                 linkStyle: TextStyle(color: Colors.orange),
                 child: Textf(

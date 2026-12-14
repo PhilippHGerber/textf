@@ -105,12 +105,12 @@ Widget textfOptionsUseCase(BuildContext context) {
     initialOption: (label: 'Click', value: SystemMouseCursors.click),
   );
 
-  // Color options (2.0): tint the built-in styles without replacing them.
+  // Color options: shorthand for tinting the built-in defaults.
   final useColorOptions = context.knobs.boolean(
     label: 'Use color options instead of styles',
     description:
         'Drops linkStyle/codeStyle and sets linkColor, codeBackgroundColor and '
-        'highlightColor. Styles take precedence over color options.',
+        'highlightColor. Style properties take precedence per property over color options.',
   );
 
   final highlightColor = context.knobs.color(

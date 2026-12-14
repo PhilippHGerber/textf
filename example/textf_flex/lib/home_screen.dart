@@ -260,6 +260,7 @@ class HomeScreen extends StatelessWidget {
                 '  _linkStyle_: TextStyle(\n'
                 '    _color: colorScheme.secondary_,\n'
                 '    fontWeight: FontWeight.bold,\n'
+                '    decoration: TextDecoration.none,\n'
                 '  ),\n'
                 '  _linkHoverStyle_: TextStyle(\n'
                 '    _decoration: TextDecoration.underline_,\n'
@@ -274,6 +275,7 @@ class HomeScreen extends StatelessWidget {
               linkStyle: TextStyle(
                 color: colorScheme.secondary,
                 fontWeight: FontWeight.bold,
+                decoration: TextDecoration.none,
               ),
               linkHoverStyle: TextStyle(
                 decoration: TextDecoration.underline,

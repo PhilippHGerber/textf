@@ -186,7 +186,7 @@ void main() {
       expect(hover.fontWeight, FontWeight.bold);
     });
 
-    testWidgets('linkStyle beats linkColor', (tester) async {
+    testWidgets('linkStyle color beats linkColor while keeping underline', (tester) async {
       await _pump(
         tester,
         '[docs](https://example.com)',
@@ -199,7 +199,8 @@ void main() {
 
       final style = _link(tester).normalStyle;
       expect(style.color, _red);
-      expect(style.decoration, isNot(TextDecoration.underline), reason: 'linkStyle replaces');
+      expect(style.decoration, TextDecoration.underline);
+      expect(style.decorationColor, _red);
     });
 
     testWidgets('nearest TextfOptions wins', (tester) async {
@@ -242,7 +243,9 @@ void main() {
       expect(renderedSpanStyle(tester, 'code').backgroundColor, _translucentBrand);
     });
 
-    testWidgets('codeStyle beats codeBackgroundColor', (tester) async {
+    testWidgets('codeStyle backgroundColor beats codeBackgroundColor while keeping monospace', (
+      tester,
+    ) async {
       await _pump(
         tester,
         'a `code` b',
@@ -255,7 +258,7 @@ void main() {
 
       final style = renderedSpanStyle(tester, 'code');
       expect(style.backgroundColor, _red);
-      expect(style.fontFamily, isNot('monospace'), reason: 'codeStyle replaces the default');
+      expect(style.fontFamily, 'monospace');
     });
   });
 

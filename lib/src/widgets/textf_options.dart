@@ -28,8 +28,8 @@ class _TextfOptionsScope extends InheritedWidget {
 /// - **Callbacks and values** use a "nearest ancestor wins" strategy.
 /// - **Color options** ([linkColor], [codeBackgroundColor], [highlightColor],
 ///   [thematicBreakColor]) also use "nearest ancestor wins". They tint the built-in
-///   defaults without replacing typography or decoration, and the matching style
-///   option (or [thematicBreakBuilder]) takes precedence over them.
+///   defaults; any property set on the matching style option (or
+///   [thematicBreakBuilder]) takes precedence over them.
 class TextfOptions extends StatelessWidget {
   /// Creates a new TextfOptions instance to provide configuration down the tree.
   /// All properties are optional and will be merged with ancestors if not null.
@@ -90,7 +90,8 @@ class TextfOptions extends StatelessWidget {
   final PlaceholderAlignment? linkAlignment;
 
   /// A specific thickness for the strikethrough line decoration.
-  /// This property is **only used if `strikethroughStyle` is `null`**.
+  ///
+  /// Applies unless [strikethroughStyle] sets `decorationThickness`.
   final double? strikethroughThickness;
 
   /// Custom baseline offset factor for superscript text.
@@ -118,65 +119,77 @@ class TextfOptions extends StatelessWidget {
   final double? scriptFontSizeFactor;
 
   /// The [TextStyle] for link text (`[text](url)`) in its normal (non-hovered) state.
-  /// Merged onto the base style if provided.
+  ///
+  /// Merged onto the built-in link style (default link color or [linkColor], and
+  /// underline). Setting `color` without `decorationColor` also updates the
+  /// underline color. Pass `decoration: TextDecoration.none` to remove the underline.
   final TextStyle? linkStyle;
 
   /// The [TextStyle] for link text when hovered.
-  /// This style is merged on top of the link's final normal style.
+  ///
+  /// Merged on top of the link's resolved normal style. Setting `color` without
+  /// `decorationColor` also updates the underline color unless [linkStyle] sets
+  /// an explicit `decorationColor`.
   final TextStyle? linkHoverStyle;
 
   /// The [TextStyle] for bold text (`**bold**` or `__bold__`).
-  /// Merged onto the base style if provided.
+  /// Merged onto the built-in bold default if provided.
   final TextStyle? boldStyle;
 
   /// The [TextStyle] for italic text (`*italic*` or `_italic_`).
-  /// Merged onto the base style if provided.
+  /// Merged onto the built-in italic default if provided.
   final TextStyle? italicStyle;
 
   /// The [TextStyle] for bold and italic text (`***both***` or `___both___`).
-  /// Merged onto the base style if provided.
+  /// Merged onto the built-in bold-italic default if provided.
   final TextStyle? boldItalicStyle;
 
   /// The [TextStyle] for strikethrough text (`~~strike~~`).
-  /// Merged onto the base style if provided.
+  ///
+  /// Merged onto the built-in strikethrough default if provided. Setting `color`
+  /// without `decorationColor` also updates the strikethrough line color.
   final TextStyle? strikethroughStyle;
 
   /// The [TextStyle] for inline code text (`` `code` ``).
-  /// Merged onto the base style if provided.
+  ///
+  /// Merged onto the built-in code default (monospace font and chip background)
+  /// if provided. Pass a transparent `backgroundColor` to remove the chip.
   final TextStyle? codeStyle;
 
   /// The [TextStyle] for underlined text (`++underline++`).
-  /// Merged onto the base style if provided.
+  ///
+  /// Merged onto the built-in underline default if provided. Setting `color`
+  /// without `decorationColor` also updates the underline color.
   final TextStyle? underlineStyle;
 
   /// The [TextStyle] for highlighted text (`==highlight==`).
-  /// Merged onto the base style if provided.
+  /// Merged onto the built-in highlight default if provided.
   final TextStyle? highlightStyle;
 
   /// The [TextStyle] for superscript text (`^superscript^`).
-  /// Merged onto the base style if provided.
+  /// Merged onto the built-in superscript default if provided.
   final TextStyle? superscriptStyle;
 
   /// The [TextStyle] for subscript text (`~subscript~`).
-  /// Merged onto the base style if provided.
+  /// Merged onto the built-in subscript default if provided.
   final TextStyle? subscriptStyle;
 
-  /// The [TextStyle] for level-1 headings (`# H1`). Merged onto the base style.
+  /// The [TextStyle] for level-1 headings (`# H1`). Merged onto the built-in heading default.
   final TextStyle? h1Style;
 
-  /// The [TextStyle] for level-2 headings (`## H2`). Merged onto the base style.
+  /// The [TextStyle] for level-2 headings (`## H2`). Merged onto the built-in heading default.
   final TextStyle? h2Style;
 
-  /// The [TextStyle] for level-3 headings (`### H3`). Merged onto the base style.
+  /// The [TextStyle] for level-3 headings (`### H3`). Merged onto the built-in heading default.
   final TextStyle? h3Style;
 
-  /// The [TextStyle] for level-4 headings (`#### H4`). Merged onto the base style.
+  /// The [TextStyle] for level-4 headings (`#### H4`). Merged onto the built-in heading default.
   final TextStyle? h4Style;
 
-  /// The [TextStyle] for level-5 headings (`##### H5`). Merged onto the base style.
+  /// The [TextStyle] for level-5 headings (`##### H5`). Merged onto the built-in heading default.
   final TextStyle? h5Style;
 
-  /// The [TextStyle] for level-6 headings (`###### H6`). Merged onto the base style.
+  /// The [TextStyle] for level-6 headings (`###### H6`). Merged onto the built-in heading default.
   final TextStyle? h6Style;
 
   /// Builds the widget rendered for a thematic break (`---`, `***`, `___`).
@@ -192,12 +205,13 @@ class TextfOptions extends StatelessWidget {
   /// {@template textf.options.linkColor}
   /// The color of link text (`[text](url)`).
   ///
-  /// This is a color option: it tints the built-in link style instead of replacing it.
-  /// Link typography and the default underline are kept, and the underline takes on
-  /// this color too. [linkHoverStyle] is still merged on top while hovered.
+  /// This is a color option: it tints the built-in link style while keeping
+  /// link typography and the default underline, and the underline takes on
+  /// this color too. [linkStyle] and [linkHoverStyle] merge on top of it.
   ///
-  /// [linkStyle] takes precedence. When it is set, it replaces the built-in link style
-  /// and this color is not applied.
+  /// Precedence is per property: if [linkStyle] sets `color` (or `foreground`),
+  /// that takes precedence over `linkColor`, while a [linkStyle] that sets only
+  /// non-color properties (such as `fontWeight`) combines with `linkColor`.
   ///
   /// The color is used verbatim, including its alpha channel. If null, links use the
   /// built-in accessible link blue, which does not depend on the surrounding colors.
@@ -209,12 +223,12 @@ class TextfOptions extends StatelessWidget {
   /// {@template textf.options.codeBackgroundColor}
   /// The background color of inline code (`` `code` ``).
   ///
-  /// This is a color option: it tints the built-in code style instead of replacing it.
-  /// The monospace font family, its fallback font list and the code text color are
-  /// kept.
+  /// This is a color option: it tints the built-in code chip while keeping the
+  /// monospace font family, its fallback font list, and the code text color.
   ///
-  /// [codeStyle] takes precedence. When it is set, it replaces the built-in code style
-  /// and this color is not applied.
+  /// Precedence is per property: if [codeStyle] sets `backgroundColor` (or
+  /// `background`), that takes precedence over `codeBackgroundColor`, while a
+  /// [codeStyle] that omits the background combines with `codeBackgroundColor`.
   ///
   /// The color is used verbatim, including its alpha channel. If null, code gets a
   /// faint tint of the surrounding text color, stronger on dark surfaces than on light
@@ -228,12 +242,12 @@ class TextfOptions extends StatelessWidget {
   /// {@template textf.options.highlightColor}
   /// The background color of highlighted text (`==highlight==`).
   ///
-  /// This is a color option: it tints the built-in highlight style instead of
-  /// replacing it. Only the background changes: the built-in highlight text color and
-  /// the typography are kept.
+  /// This is a color option: it tints the built-in highlight background while
+  /// keeping the built-in highlight text color and typography.
   ///
-  /// [highlightStyle] takes precedence. When it is set, it replaces the built-in
-  /// highlight style and this color is not applied.
+  /// Precedence is per property: if [highlightStyle] sets `backgroundColor` (or
+  /// `background`), that takes precedence over `highlightColor`, while a
+  /// [highlightStyle] that omits the background combines with `highlightColor`.
   ///
   /// The color is used verbatim, including its alpha channel. If null, highlights get
   /// a translucent yellow, chosen for light or dark surfaces from the surrounding text
