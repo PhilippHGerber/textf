@@ -1,8 +1,6 @@
 import 'package:flutter/widgets.dart';
 
 import '../core/constants.dart';
-import '../models/format_stack_entry.dart';
-import '../styling/textf_palette.dart';
 import '../styling/textf_style_resolver.dart';
 
 /// Shared ATX-heading line logic for the read path (`TextfParser`'s parse run) and the edit
@@ -10,9 +8,7 @@ import '../styling/textf_style_resolver.dart';
 ///
 /// Both pipelines consume the identical token stream and must end a heading
 /// region the same way, so the begin/end/append logic lives here once — the two
-/// pipelines cannot drift. Hosts provide the small set of state hooks below;
-/// everything heading-specific (including the back-to-base re-resolution) is
-/// implemented here.
+/// pipelines cannot drift. Hosts provide the small set of state hooks below.
 mixin HeadingRegion {
   /// Width in code units of a `\r\n` terminator.
   static const int _crLfLength = 2;
@@ -25,14 +21,8 @@ mixin HeadingRegion {
   /// The base (non-heading) text style.
   TextStyle get baseStyle;
 
-  /// Resolver used for heading and inline-marker styles.
+  /// Resolver used for heading styles.
   TextfStyleResolver get headingResolver;
-
-  /// The palette inline-marker styles are resolved with.
-  TextfPalette get palette;
-
-  /// The host's active formatting stack (re-resolved when a heading ends).
-  List<FormatStackEntry> get formatStack;
 
   /// The host's text accumulation buffer.
   StringBuffer get textBuffer;
@@ -48,28 +38,10 @@ mixin HeadingRegion {
 
   /// Ends the active heading region.
   ///
-  /// Any still-open inline marker (e.g. a `**` opened on the heading line but
-  /// not yet closed) was pushed with the heading style as its root, because the
-  /// opening-marker path resolves against `currentStyle()` — which is the
-  /// heading style inside a heading line. Once the line ends, that heading scope
-  /// is gone, so each open entry is **recomputed** with [baseStyle] as the root
-  /// (nesting preserved). This is what keeps the enlarged heading size from
-  /// bleeding past the line break while a genuinely-paired inline format still
-  /// applies (now at base size) to the following line.
+  /// Because inline formatting never crosses a block boundary, no inline pair
+  /// can be open when a heading ends.
   void endHeading() {
     _headingStyle = null;
-    var previousStyle = baseStyle;
-    for (var i = 0; i < formatStack.length; i++) {
-      final entry = formatStack[i];
-      final resolved = headingResolver.resolveStyle(entry.type, previousStyle, palette);
-      formatStack[i] = FormatStackEntry(
-        index: entry.index,
-        matchingIndex: entry.matchingIndex,
-        type: entry.type,
-        resolvedStyle: resolved,
-      );
-      previousStyle = resolved;
-    }
   }
 
   /// Appends [value] to [textBuffer], terminating an active heading at the

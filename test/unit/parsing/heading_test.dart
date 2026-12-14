@@ -70,16 +70,18 @@ void main() {
       expect(textSpan.style!.fontWeight, FontWeight.bold);
     });
 
-    test('heading terminates inside cross-line formatting', () {
+    test('formatting does not cross out of a heading line', () {
       final result = parse('# **Heading\nbody**');
 
       final headingSpan = result.whereType<TextSpan>().firstWhere(
         (s) => s.text!.contains('Heading'),
       );
       final bodySpan = result.whereType<TextSpan>().firstWhere((s) => s.text!.contains('body'));
+      expect(headingSpan.text, '**Heading\n');
       expect(headingSpan.style!.fontSize, 28.0);
+      expect(bodySpan.text, 'body**');
       expect(bodySpan.style!.fontSize, 14.0);
-      expect(bodySpan.style!.fontWeight, FontWeight.bold);
+      expect(bodySpan.style!.fontWeight, isNull);
     });
 
     test('mid-line hash is not a heading', () {

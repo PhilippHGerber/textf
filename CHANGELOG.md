@@ -6,6 +6,9 @@ All notable changes to the `textf` package will be documented in this file.
 
 ### Breaking changes
 
+* **Inline formatting ends at block boundaries:** no inline construct in `Textf` (formatting markers, code spans, link text, or link `(...)`) now crosses a blank line (empty or spaces/tabs only), an ATX heading, or a thematic break, matching CommonMark's block-before-inline parsing. A single line break inside a paragraph still allows formatting across it (`*a\nb*` stays italic), and formatting inside one heading line works as before. `stripFormatting` follows the same rule; `TextfEditingController` (which never pairs across line breaks) is unchanged:
+  * **Unclosed markers no longer bleed across paragraphs or headings:** `*Hinweis\n\n# Titel\n\nText* b` leaves both `*` literal and renders `Titel` as a normal heading, `*a\n\nb*` stays literal, and `# **Heading\nbody**` leaves both `**` literal instead of bolding across the heading line break.
+  * **Code spans and links stop at blank lines and block lines:** `` `a\n\nb` ``, `[a\n\nb](u)`, and `[a](u\n\nv)` stay literal; `[a](u\n# T\nv)` renders literal `[a](u`, heading `T`, then `v)`.
 * **Emphasis pairing for `*` and `_` follows CommonMark (§6.2, 0.31.2):** flanking is judged over each maximal delimiter run, `*` pairs only with `*` and `_` only with `_`, the multiple-of-3 rule applies on original run lengths, and unused delimiters stay literal. `TextfEditingController` and `stripFormatting` follow the same rules:
   * **No cross-character pairing:** `_foo*` stays literal (was: italic `foo`), and adjacent mismatched markers such as `*_` and `__**` stay literal instead of disappearing; `foo *_*` renders `foo ` followed by italic `_` (was: `foo *`).
   * **Shared opener/closer runs:** `**Note: *important***`, `***Achtung!* Text**`, `*foo **bar***`, `***foo** bar*`, `**foo *bar***`, `***foo* bar**`, `*foo *bar**`, and `**foo **bar****` now format as nested bold/italic instead of staying literal.
