@@ -66,6 +66,29 @@ const int kOpenBrace = 0x7B;
 /// Used for widget placeholders (e.g., {0}).
 const int kCloseBrace = 0x7D;
 
+/// Less-than sign < (ASCII code 60)
+///
+/// Opens a pointy-bracketed CommonMark link destination (`<...>`).
+const int kLessThan = 0x3C;
+
+/// Greater-than sign > (ASCII code 62)
+///
+/// Closes a pointy-bracketed CommonMark link destination (`<...>`).
+const int kGreaterThan = 0x3E;
+
+/// Straight double quote " (ASCII code 34)
+///
+/// Delimits a double-quoted CommonMark link title.
+const int kDoubleQuote = 0x22;
+
+/// Straight single quote ' (ASCII code 39)
+///
+/// Delimits a single-quoted CommonMark link title.
+const int kSingleQuote = 0x27;
+
+/// ASCII DEL control character (0x7F).
+const int kAsciiDel = 0x7F;
+
 /// Line Feed / Newline character \n (ASCII code 10)
 const int kNewline = 0x0A;
 
@@ -137,6 +160,14 @@ const int kAsciiPunctuationStart4 = 0x7B;
 
 /// End of the fourth ASCII punctuation range (`~`).
 const int kAsciiPunctuationEnd4 = 0x7E;
+
+/// Whether [codePoint] is an ASCII punctuation character as defined by
+/// CommonMark §2.4 (`!`..`/`, `:`..`@`, `[`..`` ` ``, `{`..`~`).
+bool isAsciiPunctuation(int codePoint) =>
+    (codePoint >= kAsciiPunctuationStart1 && codePoint <= kAsciiPunctuationEnd1) ||
+    (codePoint >= kAsciiPunctuationStart2 && codePoint <= kAsciiPunctuationEnd2) ||
+    (codePoint >= kAsciiPunctuationStart3 && codePoint <= kAsciiPunctuationEnd3) ||
+    (codePoint >= kAsciiPunctuationStart4 && codePoint <= kAsciiPunctuationEnd4);
 
 /// First code point outside ASCII. Neighbours below it take the fast
 /// punctuation path during flanking.

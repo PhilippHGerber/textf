@@ -25,6 +25,16 @@ void main() {
 
     test('does not modify relative paths', () {
       expect(normalizeUrl('/path/to/page'), '/path/to/page');
+      expect(normalizeUrl('.'), '.');
+      expect(normalizeUrl('..'), '..');
+      expect(normalizeUrl('./rel'), './rel');
+      expect(normalizeUrl('../rel'), '../rel');
+      expect(normalizeUrl('?q=1'), '?q=1');
+    });
+
+    test('prepends https:// to dot-prefixed non-relative hosts', () {
+      expect(normalizeUrl('.hidden'), 'https://.hidden');
+      expect(normalizeUrl('..hidden'), 'https://..hidden');
     });
 
     test('does not modify anchor links', () {

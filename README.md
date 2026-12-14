@@ -335,6 +335,12 @@ TextfOptions(
 
 Screen readers announce each link as a single link, in sentence order, with its visible text as the label: `[**Terms** of Service](…)` reads as "Terms of Service, link". See [Accessibility](#accessibility).
 
+Link destinations follow CommonMark (§6.3):
+
+- **Destinations:** bare destinations contain no spaces or ASCII control characters and must balance parentheses (`[docs](https://example.com/a(b))`); wrap destinations with spaces or unbalanced parentheses in angle brackets (`[file](<https://example.com/a b>)`), or escape ASCII punctuation with `\` (`[page](https://example.com/\(1\))`). Destinations are unescaped (not percent-encoded), and empty destinations (`[x]()`, `[x](<>)`) remain valid links with an empty URL. Invalid targets such as `[1](vgl. Anhang A)` stay literal inline text.
+- **Optional titles:** double-quoted (`"…"`), single-quoted (`'…'`), or parenthesized (`(…)`) titles separated by whitespace are recognized and dropped before `onLinkTap` / `onLinkHover` receive the URL (`[x](http://a.b "Titel")` delivers `http://a.b`). `TextfEditingController` shows the full source including the title.
+- **Relative URLs:** URLs with a scheme, `#` anchors, `/` paths, `.`, `..`, `./`, `../`, and `?` queries pass through unchanged; other destinations without a scheme get `https://` prepended.
+
 ### SelectionArea Support
 
 ```dart

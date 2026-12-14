@@ -52,11 +52,11 @@ class TextfTokenizer {
       asLinkText: asLinkText,
     );
 
-    // Which `(` have a closing `)`, built on the first nested `](` in a link's
-    // text: one pass over the text, so every inner-link check is O(1).
-    Uint8List? closedParens;
-    Uint8List indexedClosedParens() =>
-        closedParens ??= _indexClosedParens(text, allowNewlineCrossing: allowNewlineCrossing);
+    // Valid CommonMark §6.3 link targets `(...)` after `](`, built on the first
+    // `](` checked by `_tryParseLink`: O(N) total work, O(1) lookup per `](`.
+    _LinkTargetIndex? linkTargets;
+    _LinkTargetIndex indexedLinkTargets() =>
+        linkTargets ??= _indexLinkTargets(text, allowNewlineCrossing: allowNewlineCrossing);
 
     // Helper to add accumulated text as a token
     void addTextToken(int start, int end) {
@@ -125,7 +125,7 @@ class TextfTokenizer {
       // Before any other character, including a line break, the backslash stays.
       if (currentChar == kEscape && pos + 1 < length) {
         final int nextChar = text.codeUnitAt(pos + 1);
-        if (_isAsciiPunctuation(nextChar)) {
+        if (isAsciiPunctuation(nextChar)) {
           addTextToken(textStart, pos);
           tokens
             // 1. Emit the backslash as a distinct marker token
@@ -257,7 +257,7 @@ class TextfTokenizer {
           tokens,
           allowNewlineCrossing: allowNewlineCrossing && pendingHeadingIndex == null,
           indexedCodeSpans: indexedCodeSpans,
-          indexedClosedParens: indexedClosedParens,
+          indexedLinkTargets: indexedLinkTargets,
         );
         if (nextPos != null) {
           pos = nextPos;
@@ -468,7 +468,7 @@ class TextfTokenizer {
   /// `\r` of a `\r\n` pair.
   ///
   /// A `\r\n` pair is one terminator, so callers handle it once, at its `\n`.
-  /// Shared by [_tryParseLink], [_indexCodeSpans], and [_indexClosedParens].
+  /// Shared by [_tryParseLink], [_indexCodeSpans], and [_indexLinkTargets].
   bool? _blockBoundaryAfter(String text, int pos, int length) {
     if (text.codeUnitAt(pos) == kCarriageReturn &&
         pos + 1 < length &&
@@ -483,7 +483,7 @@ class TextfTokenizer {
   /// (empty or spaces/tabs only), an ATX heading, or a thematic break.
   ///
   /// Used by [_blockBoundaryAfter], [_indexCodeSpans], and
-  /// [_indexClosedParens]. Called at most once per line, so each character is
+  /// [_indexLinkTargets]. Called at most once per line, so each character is
   /// scanned at most once here (preserving O(N) total work).
   bool _startsBlockBoundary(String text, int lineStart, int length) {
     int pos = lineStart;
@@ -595,41 +595,221 @@ class TextfTokenizer {
     );
   }
 
-  /// Marks every `(` in [text] that has a closing `)`, in one pass, so that
-  /// checking whether the URL of a `](` ends is O(1).
+  /// Indexes every `](` in [text] whose `(...)` holds a valid CommonMark §6.3
+  /// link destination and optional title, so that checking an inner or outer
+  /// link target is O(1) (ADR 0012).
   ///
-  /// Follows the URL scan in [_tryParseLink]: parentheses nest, a backslash
-  /// escapes any character but a line terminator, with [allowNewlineCrossing]
-  /// unset no pair crosses a line terminator, and otherwise no pair crosses a
-  /// block boundary (blank line, ATX heading, or thematic break). The result
-  /// holds 1 at the position of each closed `(` and 0 everywhere else.
-  Uint8List _indexClosedParens(String text, {required bool allowNewlineCrossing}) {
+  /// Pass 1 matches unescaped parentheses within each non-whitespace,
+  /// non-control run so bare-destination scans jump over balanced parenthesized
+  /// sub-expressions in O(1) and fail fast on unbalanced `(`. Pass 2 validates
+  /// each `](` using CommonMark §6.3 rules, respecting [allowNewlineCrossing]
+  /// and block boundaries (blank lines, ATX headings, thematic breaks).
+  _LinkTargetIndex _indexLinkTargets(String text, {required bool allowNewlineCrossing}) {
     final int length = text.length;
-    final closed = Uint8List(length);
+    final matchingParenInRun = Int32List(length)..fillRange(0, length, -1);
     final open = <int>[];
-    bool onBlockLine = allowNewlineCrossing && _startsBlockBoundary(text, 0, length);
-    for (int pos = 0; pos < length; pos++) {
+    int pos = 0;
+    while (pos < length) {
       final int c = text.codeUnitAt(pos);
-      if (c == kOpenParen) {
+      if (c == kEscape && pos + 1 < length && isAsciiPunctuation(text.codeUnitAt(pos + 1))) {
+        pos += 2;
+        continue;
+      }
+      if (c <= kSpace || c == kAsciiDel) {
+        open.clear();
+      } else if (c == kOpenParen) {
         open.add(pos);
       } else if (c == kCloseParen) {
-        if (open.isNotEmpty) closed[open.removeLast()] = 1;
-      } else if (c == kEscape) {
-        if (pos + 1 < length && !_isLineTerminator(text.codeUnitAt(pos + 1))) pos++;
-      } else if (_isLineTerminator(c)) {
-        if (!allowNewlineCrossing) {
-          open.clear();
-        } else {
-          final bool? nextOnBlockLine = _blockBoundaryAfter(text, pos, length);
-          if (nextOnBlockLine != null) {
-            if (onBlockLine || nextOnBlockLine) open.clear();
-            onBlockLine = nextOnBlockLine;
-          }
+        if (open.isNotEmpty) {
+          matchingParenInRun[open.removeLast()] = pos;
+        }
+      }
+      pos++;
+    }
+
+    final targetEnds = <int, int>{};
+    bool onBlockLine = allowNewlineCrossing && _startsBlockBoundary(text, 0, length);
+    for (int i = 0; i < length; i++) {
+      final int c = text.codeUnitAt(i);
+      if (c == kOpenParen && i > 0 && text.codeUnitAt(i - 1) == kCloseBracket) {
+        final int end = _scanLinkTarget(
+          text,
+          i,
+          length,
+          matchingParenInRun,
+          allowNewlineCrossing: allowNewlineCrossing && !onBlockLine,
+        );
+        if (end != -1) {
+          targetEnds[i] = end;
+        }
+      } else if (allowNewlineCrossing && _isLineTerminator(c)) {
+        final bool? nextOnBlockLine = _blockBoundaryAfter(text, i, length);
+        if (nextOnBlockLine != null) {
+          onBlockLine = nextOnBlockLine;
         }
       }
     }
 
-    return closed;
+    return _LinkTargetIndex(targetEnds);
+  }
+
+  /// Skips spaces, tabs, and up to one line ending (CommonMark §6.3 link
+  /// whitespace), returning the next index or `-1` on a disallowed line ending
+  /// or block boundary.
+  int _skipLinkWhitespace(
+    String text,
+    int startPos,
+    int length, {
+    required bool allowNewlineCrossing,
+  }) {
+    int pos = startPos;
+    bool seenLineEnding = false;
+    while (pos < length) {
+      final int c = text.codeUnitAt(pos);
+      if (c == kSpace || c == kTab) {
+        pos++;
+      } else if (_isLineTerminator(c)) {
+        if (!allowNewlineCrossing || seenLineEnding) return -1;
+        seenLineEnding = true;
+        if (c == kCarriageReturn && pos + 1 < length && text.codeUnitAt(pos + 1) == kNewline) {
+          pos++;
+        }
+        if (_startsBlockBoundary(text, pos + 1, length)) return -1;
+        pos++;
+      } else {
+        break;
+      }
+    }
+    return pos;
+  }
+
+  /// Validates the CommonMark §6.3 inline-link target starting at the `(` at
+  /// [openParenPos] and returns the index of its closing `)`, or `-1` if
+  /// invalid.
+  int _scanLinkTarget(
+    String text,
+    int openParenPos,
+    int length,
+    Int32List matchingParenInRun, {
+    required bool allowNewlineCrossing,
+  }) {
+    // 1. Optional whitespace after `(`.
+    int pos = _skipLinkWhitespace(
+      text,
+      openParenPos + 1,
+      length,
+      allowNewlineCrossing: allowNewlineCrossing,
+    );
+    if (pos == -1 || pos >= length) return -1;
+
+    // Empty destination: `()`, `(   )`, `(\n)`.
+    if (text.codeUnitAt(pos) == kCloseParen) return pos;
+
+    // 2. Link destination: pointy-bracketed `<...>` or bare.
+    if (text.codeUnitAt(pos) == kLessThan) {
+      pos++;
+      bool closed = false;
+      while (pos < length) {
+        final int c = text.codeUnitAt(pos);
+        if (c == kGreaterThan) {
+          pos++;
+          closed = true;
+          break;
+        }
+        if (c == kLessThan || _isLineTerminator(c)) return -1;
+        if (c == kEscape && pos + 1 < length && isAsciiPunctuation(text.codeUnitAt(pos + 1))) {
+          pos += 2;
+          continue;
+        }
+        pos++;
+      }
+      if (!closed) return -1;
+    } else {
+      final int destStart = pos;
+      while (pos < length) {
+        final int c = text.codeUnitAt(pos);
+        if (c == kSpace || c == kTab || _isLineTerminator(c)) break;
+        if (c < kSpace || c == kAsciiDel) return -1;
+        if (c == kEscape && pos + 1 < length && isAsciiPunctuation(text.codeUnitAt(pos + 1))) {
+          pos += 2;
+          continue;
+        }
+        if (c == kOpenParen) {
+          final int close = matchingParenInRun[pos];
+          if (close == -1) return -1;
+          pos = close + 1;
+          continue;
+        }
+        if (c == kCloseParen) break;
+        pos++;
+      }
+      if (pos == destStart) return -1;
+    }
+
+    // 3. Optional whitespace after destination.
+    final int wsAfterDestStart = pos;
+    pos = _skipLinkWhitespace(
+      text,
+      pos,
+      length,
+      allowNewlineCrossing: allowNewlineCrossing,
+    );
+    if (pos == -1 || pos >= length) return -1;
+
+    if (text.codeUnitAt(pos) == kCloseParen) return pos;
+
+    // A title must be separated from the destination by whitespace.
+    if (pos == wsAfterDestStart) return -1;
+
+    // 4. Optional link title: `"..."`, `'...'`, or `(...)`.
+    final int titleOpen = text.codeUnitAt(pos);
+    final int titleClose;
+    final bool forbidOpenParen;
+    if (titleOpen == kDoubleQuote || titleOpen == kSingleQuote) {
+      titleClose = titleOpen;
+      forbidOpenParen = false;
+    } else if (titleOpen == kOpenParen) {
+      titleClose = kCloseParen;
+      forbidOpenParen = true;
+    } else {
+      return -1;
+    }
+
+    pos++;
+    bool titleClosed = false;
+    while (pos < length) {
+      final int c = text.codeUnitAt(pos);
+      if (c == titleClose) {
+        pos++;
+        titleClosed = true;
+        break;
+      }
+      if (forbidOpenParen && c == kOpenParen) return -1;
+      if (c == kEscape && pos + 1 < length && isAsciiPunctuation(text.codeUnitAt(pos + 1))) {
+        pos += 2;
+        continue;
+      }
+      if (_isLineTerminator(c)) {
+        if (!allowNewlineCrossing) return -1;
+        if (c == kCarriageReturn && pos + 1 < length && text.codeUnitAt(pos + 1) == kNewline) {
+          pos++;
+        }
+        if (_startsBlockBoundary(text, pos + 1, length)) return -1;
+      }
+      pos++;
+    }
+    if (!titleClosed) return -1;
+
+    // 5. Optional trailing whitespace before `)`.
+    pos = _skipLinkWhitespace(
+      text,
+      pos,
+      length,
+      allowNewlineCrossing: allowNewlineCrossing,
+    );
+    if (pos == -1 || pos >= length) return -1;
+
+    return text.codeUnitAt(pos) == kCloseParen ? pos : -1;
   }
 
   /// Whether [codeUnit] is `\n` or `\r`.
@@ -730,19 +910,11 @@ class TextfTokenizer {
   /// counts as punctuation for flanking. Used only for non-ASCII neighbours.
   static final RegExp _unicodePunctuation = RegExp(r'[\p{P}\p{S}]', unicode: true);
 
-  /// Returns whether [codePoint] is an ASCII punctuation character as defined
-  /// by CommonMark §2.4 (`!`..`/`, `:`..`@`, `[`..`` ` ``, `{`..`~`).
-  bool _isAsciiPunctuation(int codePoint) =>
-      (codePoint >= kAsciiPunctuationStart1 && codePoint <= kAsciiPunctuationEnd1) ||
-      (codePoint >= kAsciiPunctuationStart2 && codePoint <= kAsciiPunctuationEnd2) ||
-      (codePoint >= kAsciiPunctuationStart3 && codePoint <= kAsciiPunctuationEnd3) ||
-      (codePoint >= kAsciiPunctuationStart4 && codePoint <= kAsciiPunctuationEnd4);
-
   /// Returns whether [codePoint] is punctuation as CommonMark defines it for
   /// flanking: Unicode categories P and S.
   bool _isPunctuation(int codePoint) {
     if (codePoint < kFirstNonAsciiCodePoint) {
-      return _isAsciiPunctuation(codePoint);
+      return isAsciiPunctuation(codePoint);
     }
     return _unicodePunctuation.hasMatch(String.fromCharCode(codePoint));
   }
@@ -836,7 +1008,7 @@ class TextfTokenizer {
     List<TextfToken> tokens, {
     required bool allowNewlineCrossing,
     required _CodeSpanIndex Function() indexedCodeSpans,
-    required Uint8List Function() indexedClosedParens,
+    required _LinkTargetIndex Function() indexedLinkTargets,
   }) {
     int pos = startPos + 1; // Move past '['
 
@@ -866,11 +1038,12 @@ class TextfTokenizer {
       } else if (c == kCloseBracket) {
         if (nestLevel > 0) {
           // Links cannot contain links; the innermost one wins (CommonMark
-          // §6.3). A nested `](` whose URL closes is an inner link, even when
-          // that URL ends after this link would.
+          // §6.3). A nested `](` whose target holds a valid CommonMark
+          // destination and optional title is an inner link, even when that
+          // target ends after this link would.
           if (pos + 1 < length &&
               text.codeUnitAt(pos + 1) == kOpenParen &&
-              indexedClosedParens()[pos + 1] != 0) {
+              indexedLinkTargets().targetEnd(pos + 1) != -1) {
             return null;
           }
           nestLevel--;
@@ -903,42 +1076,9 @@ class TextfTokenizer {
       return null;
     }
 
-    // 2. Find the end of URL ')'
+    // 2. Look up the validated CommonMark §6.3 target end `)` in O(1).
     final int urlStart = linkTextEnd + 2;
-    pos = urlStart;
-    int urlEnd = -1;
-    nestLevel = 0;
-
-    while (pos < length) {
-      final int c = text.codeUnitAt(pos);
-
-      if (_isLineTerminator(c)) {
-        // Fail fast when newline crossing is disallowed or the opening `(` has
-        // no matching `)` before a block boundary (checked in O(1) via the
-        // parenthesis index, lazily built only on multiline URLs).
-        if (!allowNewlineCrossing || indexedClosedParens()[linkTextEnd + 1] == 0) {
-          return null;
-        }
-      }
-
-      // As in the link text, a line terminator is never escaped.
-      if (c == kEscape && pos + 1 < length && !_isLineTerminator(text.codeUnitAt(pos + 1))) {
-        pos += 2;
-        continue;
-      }
-      if (c == kOpenParen) {
-        nestLevel++;
-      } else if (c == kCloseParen) {
-        if (nestLevel > 0) {
-          nestLevel--;
-        } else {
-          urlEnd = pos;
-          break;
-        }
-      }
-      pos++;
-    }
-
+    final int urlEnd = indexedLinkTargets().targetEnd(linkTextEnd + 1);
     if (urlEnd == -1) {
       return null;
     }
@@ -1090,4 +1230,20 @@ class _CodeSpanIndex {
 
   /// The run whose first or second backtick is at [pos].
   int? _runAt(int pos) => _runAtStart[pos] ?? _runAtStart[pos - 1];
+}
+
+/// Valid CommonMark §6.3 inline-link targets in one tokenized text, built by
+/// `TextfTokenizer._indexLinkTargets` (ADR 0012).
+///
+/// Maps the position of each `(` immediately following `]` to the position of
+/// its closing `)` when the parentheses hold a valid destination and optional
+/// title.
+class _LinkTargetIndex {
+  const new(this._targetEnds);
+
+  final Map<int, int> _targetEnds;
+
+  /// Position of the closing `)` for the link target opening at [openParenPos],
+  /// or `-1` when no valid target starts there.
+  int targetEnd(int openParenPos) => _targetEnds[openParenPos] ?? -1;
 }

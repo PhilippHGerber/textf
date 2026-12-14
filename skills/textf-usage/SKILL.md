@@ -26,7 +26,7 @@ description: "textf: inline Markdown-like text formatting for Flutter. Use when 
 | Highlight | `==highlight==` |
 | Inline code | `` `code` `` |
 | Superscript, subscript | `^super^`, `~sub~` |
-| Link | `[label](url)`; the label takes formatting, and a URL without a scheme gets `https://` |
+| Link | `[label](url)`; CommonMark §6.3 destinations (`<…>`, balanced parens, `\`-escapes) and optional titles (`"…"`, `'…'`, `(…)`, dropped); schemes, `#`, `/`, `.`, `..`, `./`, `../`, `?` pass through unchanged, others get `https://` |
 | Widget placeholder | `{key}`, with keys of letters, digits and underscores |
 | Heading | `# ` through `###### ` at the start of a line |
 | Thematic break | a line of three or more `-`, `*` or `_` |

@@ -133,7 +133,7 @@ void main() {
 
     test('an inner link wins even when its URL ends after the outer link would', () {
       expect(render('[a [b](/c](d))'), '[a <a href="/c](d)">b</a>');
-      expect(render(r'[a [b](/c\)](d))'), r'[a <a href="/c\)](d)">b</a>');
+      expect(render(r'[a [b](/c\)](d))'), '[a <a href="/c)](d)">b</a>');
     });
 
     test('an inner URL that never closes leaves the outer link', () {

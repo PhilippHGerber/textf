@@ -343,7 +343,7 @@ class _ParseRun with HeadingRegion {
     flushText();
 
     final String rawLinkText = parsedLink.displayText;
-    final String url = normalizeUrl(parsedLink.url);
+    final String url = normalizeUrl(extractLinkDestination(parsedLink.url));
 
     // Link styles and callbacks derive from the style inherited from formatting
     // markers outside the link.
