@@ -46,13 +46,16 @@ void main() {
         expect((tokens[3] as TextToken).value, r'\');
       });
 
-      test('handles escape before non-formatting punctuation', () {
+      test('handles escape before non-formatting ASCII punctuation (CommonMark §2.4)', () {
         const text = r'price is \$100';
         final tokens = tokenizer.tokenize(text);
 
-        // \$ should remain as literal \$
-        expect(tokens.length, 1);
-        expect((tokens.first as TextToken).value, r'price is \$100');
+        // \$ escapes the ASCII punctuation `$`: EscapeMarkerToken + TextToken('$')
+        expect(tokens.length, 4);
+        expect((tokens.first as TextToken).value, 'price is ');
+        expect(tokens[1], isA<EscapeMarkerToken>());
+        expect((tokens[2] as TextToken).value, r'$');
+        expect((tokens[3] as TextToken).value, '100');
       });
     });
 

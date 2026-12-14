@@ -7,6 +7,8 @@ All notable changes to the `textf` package will be documented in this file.
 ### Breaking changes
 
 * **Headings are always bold by default:** ATX headings (`#`–`######`) now always set `FontWeight.bold` by default, even when the ambient text style (such as Material's normal `w400` weight) or `Textf.style` sets a font weight. Previously, headings were bold only when the effective root style set no font weight. To use a different weight, override per level via `TextfOptions` (for example, `h1Style: TextStyle(fontWeight: FontWeight.w400)`).
+* **Backslash escapes follow CommonMark (§2.4):** a backslash before any ASCII punctuation character (`!`..`/`, `:`..`@`, `[`..`` ` ``, `{`..`~`) disappears and the character renders literally, not only before textf's own markers (`1\.` shows `1.`, `a \| b` shows `a | b`, `\"x\"` shows `"x"`). Before any other character (`\d`) and inside code spans, the backslash stays literal. Link text (including screen-reader labels), `stripFormatting`, and `TextfEditingController` (dimming the backslash while preserving its cursor slot) follow the same rule.
+  * **Migration:** Strings that contain a literal backslash followed by ASCII punctuation must double the backslash: `C:\.config` now renders as `C:.config` and should be written as `C:\\.config`.
 
 Code spans now follow CommonMark (§6.1). A code span is one unit from its opening backtick run to the next run of the same length, and everything inside is literal. Strings that relied on the old behavior render differently: (#18)
 

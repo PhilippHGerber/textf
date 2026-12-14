@@ -551,6 +551,55 @@ void main() {
         final spans = builder.build(input, const TextStyle(), resolver);
         expect(cursorSlots(spans), input.length);
       });
+
+      test('every ASCII punctuation escape dims backslash and keeps 1:1 cursor slots', () {
+        const asciiPunctuation = r'''!"#$%&'()*+,-./:;<=>?@[\]^_`{|}~''';
+        const baseStyle = TextStyle(color: Color(0xFF000000));
+
+        for (int i = 0; i < asciiPunctuation.length; i++) {
+          final ch = asciiPunctuation[i];
+          final input = '\\$ch';
+          final spans = builder.build(input, baseStyle, resolver);
+
+          expect(cursorSlots(spans), 2, reason: 'cursor slots for $input');
+          expect(spans.length, 2, reason: 'dimmed backslash + literal char for $input');
+          expect(spans.first.text, r'\', reason: 'first span is backslash for $input');
+          expect(
+            spans.first.style?.color?.a,
+            lessThan(1.0),
+            reason: 'backslash is dimmed for $input',
+          );
+          expect(spans[1].text, ch, reason: 'second span is $ch for $input');
+          expect(
+            spans[1].style?.color,
+            baseStyle.color,
+            reason: 'escaped char keeps base color for $input',
+          );
+        }
+      });
+
+      test('backslash before non-ASCII-punctuation is not dimmed', () {
+        const baseStyle = TextStyle(color: Color(0xFF000000));
+        for (final input in [r'\d', r'\A', r'\ ', r'\φ', r'\«']) {
+          final spans = builder.build(input, baseStyle, resolver);
+          expect(cursorSlots(spans), input.length, reason: 'cursor slots for $input');
+          expect(spans.length, 1, reason: 'single plain span for $input');
+          expect(spans.first.text, input);
+          expect(spans.first.style?.color, baseStyle.color);
+        }
+      });
+
+      test('escaped ASCII punctuation in link text dims backslash and keeps cursor slots', () {
+        const baseStyle = TextStyle(color: Color(0xFF000000));
+        const input = r'[1\. a \| b](url)';
+        final spans = builder.build(input, baseStyle, resolver);
+        expect(cursorSlots(spans), input.length);
+        final backslashSpans = spans.where((s) => s.text == r'\').toList();
+        expect(backslashSpans.length, 2);
+        for (final span in backslashSpans) {
+          expect(span.style?.color?.a, lessThan(1.0));
+        }
+      });
     });
 
     group('Unpaired Markers', () {

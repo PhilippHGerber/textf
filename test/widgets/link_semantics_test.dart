@@ -65,6 +65,14 @@ void main() {
         'plain': ('See [Privacy](https://e.com/p).', 'Privacy'),
         'formatted': ('See [**Terms** of _Service_](https://e.com/t).', 'Terms of Service'),
         'escaped': (r'See [a\*b](https://e.com/x).', 'a*b'),
+        'escaped ASCII punctuation': (
+          r'See [1\. a \| b \"x\" \d](https://e.com/x).',
+          r'1. a | b "x" \d',
+        ),
+        'formatted with escaped ASCII punctuation': (
+          r'See [**1\.** a \| b](https://e.com/x).',
+          '1. a | b',
+        ),
         'placeholder': ('See [{name}](https://e.com/n).', 'Alice'),
         'superscript': ('See [x^2^](https://e.com/s).', 'x2'),
         'text widget placeholder': ('See [{who}](https://e.com/w).', 'Bob'),
