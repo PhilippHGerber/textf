@@ -7,11 +7,11 @@ This example app demonstrates various use cases of the Textf widget, showcasing 
 1. **Navigate to the example directory:**
 
     ```bash
-    cd example/textf_core
+    cd example/advanced
     ```
 
 2. **Ensure Full Project Structure:**
-    Run the following command within the `textf_flex` directory. This ensures all necessary platform-specific directories (`android`, `ios`, `web`, etc.) and files are present, even if they were missing (e.g., after cloning). It will *not* overwrite your existing code in `lib/` or your `pubspec.yaml`.
+    Run the following command within the `advanced` directory. This ensures all necessary platform-specific directories (`android`, `ios`, `web`, etc.) and files are present, even if they were missing (e.g., after cloning). It will *not* overwrite your existing code in `lib/` or your `pubspec.yaml`.
 
     ```bash
     flutter create .
@@ -35,32 +35,33 @@ This example app demonstrates various use cases of the Textf widget, showcasing 
 
 The example app contains:
 
+- **TextfEditingController** - Live formatting in `TextField` and `TextFormField`
+- **Theme Examples** - Neutral link/code defaults in light and dark mode
+- **Headings** - ATX-style H1–H6 headings with `#` at line start
 - **Basic Formatting** - Bold, italic, strikethrough, and code formatting examples
 - **Nested Formatting** - Demonstration of proper nesting with different marker types
 - **Complex Formatting** - Unicode support, custom styling, and overflow handling
+- **URL Examples** - URL formatting and callback examples
+- **Placeholder Example** - Inject widgets like `Icon` and `Image` inline
 - **Chat Bubbles** - Interactive chat interface with formatted messages
 - **Notifications** - System notification examples with formatted text
-- **URL Examples** - URL fromatting and callback examples
-- **Screenshot Generator** - Create and capture formatted text with custom styling
-
-## Screenshots
-
-The app includes a screenshot tool to help generate examples for your own documentation.
 
 ## Directory Structure
 
 ```bash
-textf_core
+advanced
 ├── lib
 │   ├── main.dart
 │   ├── screens
 │   │   ├── basic_formatting_screen.dart
 │   │   ├── chat_example_screen.dart
 │   │   ├── complex_formatting_screen.dart
+│   │   ├── editing_controller_screen.dart
+│   │   ├── headings_screen.dart
 │   │   ├── home_screen.dart
 │   │   ├── nested_formatting_screen.dart
 │   │   ├── notification_example_screen.dart
-│   │   ├── screenshot_screen.dart
+│   │   ├── placeholder_example_screen.dart
 │   │   ├── theme_example_screen.dart
 │   │   └── url_example_screen.dart
 │   └── widgets
@@ -73,12 +74,3 @@ textf_core
 │       └── RobotoMono-VariableFont_wght.ttf
 └── pubspec.yaml
 ```
-
-## Creating Screenshot Examples
-
-Use the screenshot tool to create examples for documentation:
-
-1. Navigate to the "Screenshot Generator" screen
-2. Enter your formatted text with Markdown-style syntax
-3. Customize the appearance using the formatting options
-4. Tap "Capture Screenshot" to save the image

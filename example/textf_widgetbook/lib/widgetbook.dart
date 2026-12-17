@@ -56,7 +56,7 @@ class WidgetbookApp extends StatelessWidget {
                 color: theme.scaffoldBackgroundColor,
                 child: DefaultTextStyle(
                   style: theme.textTheme.bodyMedium ?? const TextStyle(),
-                  // Textf 2.0 is design-system neutral and never reads ThemeData.
+                  // Textf is design-system neutral and never reads ThemeData.
                   // Pass the theme's colors down as color options so links, code,
                   // highlights and rules follow the selected theme.
                   child: TextfOptions(

@@ -233,5 +233,6 @@ The [repository](https://github.com/PhilippHGerber/textf/tree/main/example) hold
 - [`textf_flex`](https://github.com/PhilippHGerber/textf/tree/main/example/textf_flex): `material_ui` with `flex_color_scheme`
 - [`textf_cupertino`](https://github.com/PhilippHGerber/textf/tree/main/example/textf_cupertino): `cupertino_ui`
 - [`textf_bare`](https://github.com/PhilippHGerber/textf/tree/main/example/textf_bare): a bare `WidgetsApp`
+- [`textf_widgetbook`](https://github.com/PhilippHGerber/textf/tree/main/example/textf_widgetbook): interactive Widgetbook catalog with viewport, theme, text-scale and RTL addons
 
 See [pub.dev](https://pub.dev/packages/textf) for full documentation.

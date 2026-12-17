@@ -46,5 +46,5 @@ flutter create --platforms=ios,macos .   # platform folders are not checked in
 flutter run
 ```
 
-`textf` resolves from the repository root through the pub workspace declared in the root
-`pubspec_overrides.yaml`.
+`textf` resolves from the repository root's `pubspec.yaml` via Dart pub workspace resolution
+(`resolution: workspace`).

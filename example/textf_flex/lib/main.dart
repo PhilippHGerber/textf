@@ -70,7 +70,7 @@ class _FlexTextfExampleAppState extends State<FlexTextfExampleApp> {
         swapLegacyOnMaterial3: useMaterial3,
       ),
       themeMode: _themeMode,
-      // The textf 2.0 adapter recipe: textf never reads `Theme`, so the app hands its brand
+      // The textf adapter recipe: textf never reads `Theme`, so the app hands its brand
       // colors to every descendant `Textf` once, here. `builder` runs below the (animated)
       // theme, so the colors follow theme-mode and scheme changes automatically.
       builder: (context, child) {

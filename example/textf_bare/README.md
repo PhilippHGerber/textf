@@ -23,5 +23,5 @@ flutter create --platforms=web .      # this package ships without platform fold
 flutter run -d chrome
 ```
 
-`textf` resolves from the repository root through the pub workspace declared in the root
-`pubspec_overrides.yaml`.
+`textf` resolves from the repository root's `pubspec.yaml` via Dart pub workspace resolution
+(`resolution: workspace`).

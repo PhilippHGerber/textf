@@ -53,5 +53,5 @@ flutter run
 flutter test   # T-MIG-01: the recipe renders brand colors and follows theme-mode switches
 ```
 
-The package resolves `textf` from the repository root through the pub workspace declared in the
-root `pubspec_overrides.yaml`.
+The package resolves `textf` from the repository root's `pubspec.yaml` via Dart pub workspace
+resolution (`resolution: workspace`).
