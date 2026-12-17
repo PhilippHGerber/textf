@@ -86,7 +86,7 @@ ListTile( // ... code remains the same
                 leading: const Icon(Icons.update, color: Colors.blue),
                 title: const Text('App Update Available'),
                 subtitle: Textf(
-                  'Version **2.0.1** is now available with _new features_, ~~bug~~ `fixes` and a [link](https://example.com).', // Added link/code
+                  'Version **3.0.0** is now available with _new features_, ~~bug~~ `fixes` and a [link](https://example.com).', // Added link/code
                   style: Theme.of(context).textTheme.bodyMedium,
                 ),
                 trailing: const Icon(Icons.download),
@@ -162,7 +162,7 @@ class _NotificationSystemState extends State<NotificationSystem> {
     NotificationItem(
       icon: Icons.update,
       title: 'App Update Available',
-      message: 'Version **2.0.1** is now available with _new features_ and ~~bug~~ `fixes`.',
+      message: 'Version **3.0.0** is now available with _new features_ and ~~bug~~ `fixes`.',
       time: '12:15 PM',
       iconColor: Colors.blue,
     ),

@@ -2,10 +2,12 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'basic_formatting_screen.dart';
+import 'chat_example_screen.dart';
 import 'complex_formatting_screen.dart';
 import 'editing_controller_screen.dart';
 import 'headings_screen.dart';
 import 'nested_formatting_screen.dart';
+import 'notification_example_screen.dart';
 import 'placeholder_example_screen.dart';
 import 'theme_example_screen.dart';
 import 'url_example_screen.dart';
@@ -114,6 +116,24 @@ class HomeScreen extends StatelessWidget {
               const Text('Placeholder Example'),
               const Text('Inject widgets like Icons and Images inline'),
               PlaceholderExampleScreen(
+                currentThemeMode: currentThemeMode,
+                toggleThemeMode: toggleThemeMode,
+              ),
+            ),
+            _buildExampleTile(
+              context,
+              const Text('Chat Bubble Example'),
+              const Text('Formatted text inside chat bubbles'),
+              ChatExampleScreen(
+                currentThemeMode: currentThemeMode,
+                toggleThemeMode: toggleThemeMode,
+              ),
+            ),
+            _buildExampleTile(
+              context,
+              const Text('Notification Example'),
+              const Text('Formatted text in notification cards'),
+              NotificationExampleScreen(
                 currentThemeMode: currentThemeMode,
                 toggleThemeMode: toggleThemeMode,
               ),
