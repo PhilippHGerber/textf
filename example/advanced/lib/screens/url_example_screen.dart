@@ -390,11 +390,11 @@ Textf(
               description: 'URL with mailto: protocol',
               code: '''
 Textf(
-  'Contact [support](mailto:support@example.com.com?subject=STOP+THE+AI+SLOP) '
+  'Contact [support](mailto:support@example.com?subject=Support+Inquiry) '
   'for assistance',
 )''',
               child: Textf(
-                'Contact [support](mailto:support@example.com.com?subject=STOP+THE+AI+SLOP) for assistance',
+                'Contact [support](mailto:support@example.com?subject=Support+Inquiry) for assistance',
               ),
             ),
             const SizedBox(height: 16),

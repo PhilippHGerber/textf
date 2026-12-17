@@ -80,11 +80,11 @@ Textf(
             description: 'Combine default link and code styles within regular text.',
             code: '''
 Textf(
-  'Refer to `TextfStyleResolver` in the [source code](https://github.com/PhilippHGerber/textf).'
+  'Refer to `TextfOptions` in the [documentation](https://github.com/PhilippHGerber/textf).'
 )
             ''',
             child: Textf(
-              'Refer to `TextfStyleResolver` in the [source code](https://github.com/PhilippHGerber/textf).',
+              'Refer to `TextfOptions` in the [documentation](https://github.com/PhilippHGerber/textf).',
               // Use a slightly larger font size for better visibility
               style: Theme.of(context).textTheme.bodyLarge,
             ),
