@@ -497,10 +497,10 @@ class ShowcaseScreen extends StatelessWidget {
               // ─────────────────────────────────────────────────────────────
               const Textf('## 12. Error Handling\n---'),
 
-              // Unclosed markers become plain text
+              // Unclosed and mismatched markers become plain text
               const Textf('**Unclosed bold marker'),
               const Textf('Unclosed italic marker*'),
-              const Textf('*Mismatched **markers*'),
+              const Textf('*Mismatched markers_'),
 
               // Empty content is handled
               const Textf('[](https://example.com)'), // Empty link text
@@ -515,9 +515,9 @@ class ShowcaseScreen extends StatelessWidget {
 
               const SizedBox(height: 24),
 
-              // ─────────────────────────────────────────────────────────────────
-              // SECTION: Highlight Comparison (add after Section 6 or wherever fits)
-              // ─────────────────────────────────────────────────────────────────
+              // ─────────────────────────────────────────────────────────────
+              // SECTION: Highlight Comparison
+              // ─────────────────────────────────────────────────────────────
               const Textf('**Highlight Styling Comparison**'),
               const SizedBox(height: 8),
 
@@ -553,6 +553,58 @@ class ShowcaseScreen extends StatelessWidget {
                 ),
                 child: const Textf('==Bold green== highlight with extra weight.'),
               ),
+
+              const SizedBox(height: 24),
+
+              // ─────────────────────────────────────────────────────────────
+              // SECTION: String.textf() Extension
+              // ─────────────────────────────────────────────────────────────
+              const Textf('## String.textf() Extension\n---'),
+
+              // Shorthand for Textf(...) with all Text properties forwarded
+              'Created with **String.textf()** and *custom* styling.'.textf(
+                style: const TextStyle(fontSize: 15),
+              ),
+
+              const SizedBox(height: 24),
+
+              // ─────────────────────────────────────────────────────────────
+              // SECTION: Custom Thematic Breaks
+              // ─────────────────────────────────────────────────────────────
+              const Textf('## Custom Thematic Breaks\n---'),
+
+              // Default thematic break uses thematicBreakColor from TextfOptions
+              const Textf('Above default break\n---\nBelow default break'),
+
+              const SizedBox(height: 8),
+
+              // thematicBreakBuilder replaces the default rule with any widget
+              TextfOptions(
+                thematicBreakBuilder: (context) => const Padding(
+                  padding: EdgeInsets.symmetric(vertical: 8),
+                  child: Row(
+                    children: [
+                      Expanded(child: Divider()),
+                      Padding(
+                        padding: EdgeInsets.symmetric(horizontal: 8),
+                        child: Text('✦', style: TextStyle(color: Colors.indigo)),
+                      ),
+                      Expanded(child: Divider()),
+                    ],
+                  ),
+                ),
+                child: const Textf('Above custom break\n---\nBelow custom break'),
+              ),
+
+              const SizedBox(height: 24),
+
+              // ─────────────────────────────────────────────────────────────
+              // SECTION: Live Editing (TextfEditingController)
+              // ─────────────────────────────────────────────────────────────
+              const Textf('## Live Editing\n---'),
+
+              // TextfEditingController formats markers live with 1:1 cursor mapping
+              const _LiveEditingExample(),
 
               const SizedBox(height: 24),
 
@@ -643,6 +695,37 @@ class ShowcaseScreen extends StatelessWidget {
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+class _LiveEditingExample extends StatefulWidget {
+  const new();
+
+  @override
+  State<_LiveEditingExample> createState() => _LiveEditingExampleState();
+}
+
+class _LiveEditingExampleState extends State<_LiveEditingExample> {
+  late final TextfEditingController _controller = TextfEditingController(
+    text: 'Edit **bold**, *italic*, `code`, or [link](https://example.com)',
+  );
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return TextField(
+      controller: _controller,
+      maxLines: null,
+      decoration: const InputDecoration(
+        border: OutlineInputBorder(),
+        hintText: 'Type formatted text...',
       ),
     );
   }
