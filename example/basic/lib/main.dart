@@ -708,7 +708,7 @@ class _LiveEditingExample extends StatefulWidget {
 }
 
 class _LiveEditingExampleState extends State<_LiveEditingExample> {
-  late final TextfEditingController _controller = TextfEditingController(
+  final TextfEditingController _controller = TextfEditingController(
     text: 'Edit **bold**, *italic*, `code`, or [link](https://example.com)',
   );
 

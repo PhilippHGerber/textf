@@ -25,18 +25,27 @@ void main() {
       await tester.pumpWidget(const TextfBareApp());
       await tester.pumpAndSettle();
 
+      const lightCodeAlpha = 0.05;
+      const darkCodeAlpha = 0.15;
+
       final link = _spanStyle(tester, 'a link');
       expect(link.color, brandColor);
       expect(link.decoration, TextDecoration.underline);
       // No codeBackgroundColor is set: the chip is the text color at the light-surface alpha.
-      expect(_spanStyle(tester, 'inline code').backgroundColor, lightInk.withValues(alpha: 0.05));
+      expect(
+        _spanStyle(tester, 'inline code').backgroundColor,
+        lightInk.withValues(alpha: lightCodeAlpha),
+      );
 
       await tester.tap(find.byKey(darkModeToggleKey));
       await tester.pumpAndSettle();
 
       expect(_spanStyle(tester, 'a link').color, brandColor);
       // Light text means a dark surface: textf infers it from DefaultTextStyle alone.
-      expect(_spanStyle(tester, 'inline code').backgroundColor, darkInk.withValues(alpha: 0.15));
+      expect(
+        _spanStyle(tester, 'inline code').backgroundColor,
+        darkInk.withValues(alpha: darkCodeAlpha),
+      );
     });
   });
 

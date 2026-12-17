@@ -2,10 +2,10 @@ import 'package:material_ui/material_ui.dart';
 import 'package:textf/textf.dart';
 
 void main() {
-  runApp(const _ManualDebugFillPropertiesApp());
+  runApp(const _ManualDebugFillProperties());
 }
 
-class _ManualDebugFillPropertiesApp extends StatelessWidget {
+class _ManualDebugFillProperties extends StatelessWidget {
   const new();
 
   @override

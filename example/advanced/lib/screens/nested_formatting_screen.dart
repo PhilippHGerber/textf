@@ -11,6 +11,8 @@ class NestedFormattingScreen extends StatelessWidget {
   });
   final ThemeMode currentThemeMode;
   final VoidCallback toggleThemeMode;
+
+  static const double _cardSpacing = 16;
   @override
   Widget build(BuildContext context) {
     // Determine the icon based on the current theme mode
@@ -41,7 +43,7 @@ class NestedFormattingScreen extends StatelessWidget {
                 '**Bold with _italic_ inside**',
               ),
             ),
-            SizedBox(height: 16),
+            SizedBox(height: _cardSpacing),
             ExampleCard(
               title: 'Italic with Bold',
               description: 'Italic text containing bold text (using different markers)',
@@ -50,7 +52,7 @@ class NestedFormattingScreen extends StatelessWidget {
                 '*Italic with __bold__ inside*',
               ),
             ),
-            SizedBox(height: 16),
+            SizedBox(height: _cardSpacing),
             ExampleCard(
               title: 'Bold with Code',
               description: 'Bold text containing code',
@@ -59,7 +61,7 @@ class NestedFormattingScreen extends StatelessWidget {
                 '**Bold with `code` inside**',
               ),
             ),
-            SizedBox(height: 16),
+            SizedBox(height: _cardSpacing),
             ExampleCard(
               title: 'Italic with Strikethrough',
               description: 'Italic text containing strikethrough text',
@@ -68,7 +70,7 @@ class NestedFormattingScreen extends StatelessWidget {
                 '*Italic with ~~strikethrough~~ inside*',
               ),
             ),
-            SizedBox(height: 16),
+            SizedBox(height: _cardSpacing),
             ExampleCard(
               title: 'What Not To Do',
               description:

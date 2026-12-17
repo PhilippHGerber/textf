@@ -10,6 +10,8 @@ class HeadingsScreen extends StatelessWidget {
   });
   final VoidCallback toggleThemeMode;
 
+  static const double _cardSpacing = 16;
+
   @override
   Widget build(BuildContext context) {
     final Brightness currentBrightness = Theme.of(context).brightness;
@@ -45,21 +47,21 @@ class HeadingsScreen extends StatelessWidget {
                 'Normal body text.',
               ),
             ),
-            SizedBox(height: 16),
+            SizedBox(height: _cardSpacing),
             ExampleCard(
               title: 'Inline Formatting Nests',
               description: 'Bold, italic, etc. compose inside a heading line',
               code: "Textf('# Heading with **bold** and *italic*')",
               child: Textf('# Heading with **bold** and *italic*'),
             ),
-            SizedBox(height: 16),
+            SizedBox(height: _cardSpacing),
             ExampleCard(
               title: 'Not a Heading Mid-Line',
               description: "'#' only starts a heading at the beginning of a line",
               code: "Textf('Use C# and #hashtags freely.')",
               child: Textf('Use C# and #hashtags freely.'),
             ),
-            SizedBox(height: 16),
+            SizedBox(height: _cardSpacing),
             ExampleCard(
               title: 'Custom Heading Styles',
               description: 'Override any level via TextfOptions h1Style–h6Style',

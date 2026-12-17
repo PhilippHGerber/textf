@@ -83,8 +83,7 @@ Check out the [Documentation](https://pub.dev/packages/textf) for more details.
       end = start;
     }
 
-    // ignore: avoid-substring
-    final newText = text.substring(0, start) + insertText + text.substring(end);
+    final newText = text.replaceRange(start, end, insertText);
     _controller
       ..text = newText
       ..selection = TextSelection.collapsed(
@@ -105,7 +104,7 @@ Check out the [Documentation](https://pub.dev/packages/textf) for more details.
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final inputStrutStyle = StrutStyle.fromTextStyle(
-      theme.textTheme.bodyLarge!,
+      theme.textTheme.bodyLarge ?? const TextStyle(),
       forceStrutHeight: false,
     );
     final brightness = theme.brightness;
@@ -485,7 +484,7 @@ class _ChatDemo extends StatelessWidget {
                   child: TextField(
                     controller: controller,
                     strutStyle: StrutStyle.fromTextStyle(
-                      theme.textTheme.bodyLarge!,
+                      theme.textTheme.bodyLarge ?? const TextStyle(),
                       forceStrutHeight: false,
                     ),
                     decoration: const InputDecoration(
@@ -547,7 +546,7 @@ class _SideBySideComparisonState extends State<_SideBySideComparison> {
           controller: _comparisonController,
           maxLines: 2,
           strutStyle: StrutStyle.fromTextStyle(
-            theme.textTheme.bodyLarge!,
+            theme.textTheme.bodyLarge ?? const TextStyle(),
             forceStrutHeight: false,
           ),
           decoration: InputDecoration(

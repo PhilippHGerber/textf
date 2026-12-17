@@ -13,6 +13,8 @@ class BasicFormattingScreen extends StatelessWidget {
   final ThemeMode currentThemeMode;
   final VoidCallback toggleThemeMode;
 
+  static const double _cardSpacing = 16;
+
   @override
   Widget build(BuildContext context) {
     // Determine the icon based on the current theme mode
@@ -41,42 +43,42 @@ class BasicFormattingScreen extends StatelessWidget {
               code: "Textf('This is **bold** text')",
               child: Textf('This is **bold** text'),
             ),
-            SizedBox(height: 16),
+            SizedBox(height: _cardSpacing),
             ExampleCard(
               title: 'Italic',
               description: 'Use * or _ to make text italic',
               code: "Textf('This is *italic* text')",
               child: Textf('This is *italic* text'),
             ),
-            SizedBox(height: 16),
+            SizedBox(height: _cardSpacing),
             ExampleCard(
               title: 'Bold and Italic',
               description: 'Use *** or ___ for both bold and italic',
               code: "Textf('This is ***bold and italic*** text')",
               child: Textf('This is ***bold and italic*** text'),
             ),
-            SizedBox(height: 16),
+            SizedBox(height: _cardSpacing),
             ExampleCard(
               title: 'Strikethrough',
               description: 'Use ~~ for strikethrough text',
               code: "Textf('This is ~~strikethrough~~ text')",
               child: Textf('This is ~~strikethrough~~ text'),
             ),
-            SizedBox(height: 16),
+            SizedBox(height: _cardSpacing),
             ExampleCard(
               title: 'Underline',
               description: 'Use ++ for underlined text',
               code: "Textf('This is ++underlined++ text')",
               child: Textf('This is ++underlined++ text'),
             ),
-            SizedBox(height: 16),
+            SizedBox(height: _cardSpacing),
             ExampleCard(
               title: 'Highlight',
               description: 'Use == for highlighted text (translucent yellow by default)',
               code: "Textf('This is ==highlighted== text')",
               child: Textf('This is ==highlighted== text'),
             ),
-            SizedBox(height: 16),
+            SizedBox(height: _cardSpacing),
             ExampleCard(
               title: 'Code',
               description:
@@ -84,7 +86,7 @@ class BasicFormattingScreen extends StatelessWidget {
               code: "Textf('This is `code` text')",
               child: Textf('This is `code` text'),
             ),
-            SizedBox(height: 16),
+            SizedBox(height: _cardSpacing),
             ExampleCard(
               title: 'Escaped Characters',
               description: 'Use backslash to escape formatting characters',

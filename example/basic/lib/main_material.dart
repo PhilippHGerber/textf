@@ -2,17 +2,17 @@
 import 'package:material_ui/material_ui.dart'; // SDK Material: 'package:flutter/material.dart'
 import 'package:textf/textf.dart';
 
-void main() => runApp(const MaterialRecipeApp());
+void main() => runApp(const MainMaterial());
 
 /// The Material recipe
-class MaterialRecipeApp extends StatefulWidget {
+class MainMaterial extends StatefulWidget {
   const new({super.key});
 
   @override
-  State<MaterialRecipeApp> createState() => _MaterialRecipeAppState();
+  State<MainMaterial> createState() => _MainMaterialState();
 }
 
-class _MaterialRecipeAppState extends State<MaterialRecipeApp> {
+class _MainMaterialState extends State<MainMaterial> {
   ThemeMode _themeMode = ThemeMode.light;
 
   @override

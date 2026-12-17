@@ -2,17 +2,17 @@
 import 'package:cupertino_ui/cupertino_ui.dart'; // SDK Cupertino: 'package:flutter/cupertino.dart'
 import 'package:textf/textf.dart';
 
-void main() => runApp(const CupertinoRecipeApp());
+void main() => runApp(const MainCupertino());
 
 /// The Cupertino recipe from `example/README.md`: theme colors passed down once in `builder`.
-class CupertinoRecipeApp extends StatefulWidget {
+class MainCupertino extends StatefulWidget {
   const new({super.key});
 
   @override
-  State<CupertinoRecipeApp> createState() => _CupertinoRecipeAppState();
+  State<MainCupertino> createState() => _MainCupertinoState();
 }
 
-class _CupertinoRecipeAppState extends State<CupertinoRecipeApp> {
+class _MainCupertinoState extends State<MainCupertino> {
   Brightness _brightness = Brightness.light;
 
   @override
