@@ -186,6 +186,53 @@ void main() {
       expect(render('[a\n#b](/u)'), '<a href="/u">a\n#b</a>');
       expect(render('[a\n    # b](/u)'), '<a href="/u">a\n    # b</a>');
     });
+
+    test('a bracket opened on a heading line cannot cross the line terminator', () {
+      expect(render('# [a\nb](/u)'), '<h>[a\n</h>b](/u)');
+      expect(render('# [a](/u)\n[b](/v)'), '<a href="/u">a</a><h>\n</h><a href="/v">b</a>');
+      expect(render('plain [x](/y)\n# [a\nb](/u)'), 'plain <a href="/y">x</a>\n<h>[a\n</h>b](/u)');
+    });
+
+    test('brackets inside code spans and escaped closing brackets do not pair', () {
+      expect(render('[a `[b](/u)` c](/v)'), '<a href="/v">a [b](/u) c</a>');
+      expect(render('`[` [a](/u)'), '[ <a href="/u">a</a>');
+      expect(render(r'[a \] b](/u)'), '<a href="/u">a ] b</a>');
+    });
+
+    test('nested inner link whose target ends past outer bracket (valid vs invalid)', () {
+      expect(render('[a [b](/c](d))'), '[a <a href="/c](d)">b</a>');
+      expect(render('[a [b](/c](/d) e](/v)'), '<a href="/d">a [b](/c</a> e](/v)');
+    });
+
+    test('backticks inside a valid link target do not swallow later links', () {
+      expect(
+        render('[a](http://x/`) [b](/u) `'),
+        '<a href="http://x/`">a</a> <a href="/u">b</a> `',
+      );
+      expect(render('[a](</u`>) [b](/v) `'), '<a href="/u`">a</a> <a href="/v">b</a> `');
+      expect(render('[a](/u "`") [b](/v) `'), '<a href="/u">a</a> <a href="/v">b</a> `');
+    });
+
+    test('backticks inside a rejected outer link target open a code span', () {
+      expect(
+        render('[a [b](/u)](http://x/`) [c](/v) `'),
+        '[a <a href="/u">b</a>](http://x/) [c](/v) ',
+      );
+    });
+
+    test('a bracket before a blank line, heading, or thematic break fails across terminators', () {
+      // Blank line
+      expect(render('[a\n\nb](u)'), '[a\n\nb](u)');
+      expect(render('[a\r\rb](u)'), '[a\r\rb](u)');
+      expect(render('[a\r\n\r\nb](u)'), '[a\r\n\r\nb](u)');
+      expect(render('[a\\\n\nb](u)'), '[a\\\n\nb](u)');
+      // ATX heading
+      expect(render('[a\r# b](u)'), '[a\r<h>b](u)</h>');
+      expect(render('[a\\\r\n# b](u)'), '[a\\\r\n<h>b](u)</h>');
+      // Thematic break
+      expect(render('[a\r\n---\r\nb](u)'), '[a\r\n<hr>\r\nb](u)');
+      expect(render('[a\\\n---\nb](u)'), '[a\\\n<hr>\nb](u)');
+    });
   });
   group('stripFormatting link text (CommonMark §6.3)', () {
     test('keeps block markers at the start of link text', () {
@@ -217,6 +264,14 @@ void main() {
       '[a\n***\nb](/u)': '[a\n{***}\nb](/u)',
       '[a\\\nb](/u)': '[a\\\nb](/u)',
       '[a](/b\\\nc)': '[a](/b\\\nc)',
+      // Heading line, backticks in targets, and nested inner targets.
+      '# [a\nb](u)': '{# }[a\nb](u)',
+      '# [a](u)': '{# [}<a>a</a>{](u)}',
+      '[a [b](/c](d) e](v)': '{[}<a>a [b](/c</a>{](d)} e](v)',
+      '[a](http://x/`) [b](u) `': '{[}<a>a</a>{](http://x/`)} {[}<a>b</a>{](u)} `',
+      '[a](<u`>) [b](v) `': '{[}<a>a</a>{](<u`>)} {[}<a>b</a>{](v)} `',
+      '[a](u "`") [b](v) `': '{[}<a>a</a>{](u "`")} {[}<a>b</a>{](v)} `',
+      '[a [b](u)](http://x/`) [c](v) `': '[a {[}<a>b</a>{](u)}](http://x/{`}) [c](v) {`}',
     };
 
     for (final MapEntry(key: input, value: expected) in cases.entries) {

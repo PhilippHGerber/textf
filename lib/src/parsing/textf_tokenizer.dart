@@ -53,10 +53,15 @@ class TextfTokenizer {
     );
 
     // Valid CommonMark §6.3 link targets `(...)` after `](`, built on the first
-    // `](` checked by `_tryParseLink`: O(N) total work, O(1) lookup per `](`.
+    // `](` checked by `_indexLinkBrackets`: O(N) total work, O(1) lookup per `](`.
     _LinkTargetIndex? linkTargets;
     _LinkTargetIndex indexedLinkTargets() =>
         linkTargets ??= _indexLinkTargets(text, allowNewlineCrossing: allowNewlineCrossing);
+
+    // Matched CommonMark §6.3 inline links `[text](target)`, built lazily on
+    // the first `[` in one linear pass starting at that bracket: O(N) total
+    // work, O(1) lookup per `[` (ADR 0013).
+    _LinkBracketIndex? linkBrackets;
 
     // Helper to add accumulated text as a token
     void addTextToken(int start, int end) {
@@ -247,18 +252,17 @@ class TextfTokenizer {
           pos++;
         }
       } else if (currentChar == kOpenBracket && !asLinkText) {
-        // Check for link start [text](url). A link opened inside an ATX heading
-        // line cannot cross the line terminator that ends that heading.
+        // Check for link start [text](url).
         addTextToken(textStart, pos);
-        final int? nextPos = _tryParseLink(
+        final _LinkBracketIndex brackets = linkBrackets ??= _indexLinkBrackets(
           text,
-          length,
-          pos,
-          tokens,
-          allowNewlineCrossing: allowNewlineCrossing && pendingHeadingIndex == null,
+          startPos: pos,
+          allowNewlineCrossing: allowNewlineCrossing,
+          startsOnBlockLine: allowNewlineCrossing && pendingHeadingIndex != null,
           indexedCodeSpans: indexedCodeSpans,
           indexedLinkTargets: indexedLinkTargets,
         );
+        final int? nextPos = _tryParseLink(text, pos, tokens, brackets);
         if (nextPos != null) {
           pos = nextPos;
           textStart = pos;
@@ -468,7 +472,7 @@ class TextfTokenizer {
   /// `\r` of a `\r\n` pair.
   ///
   /// A `\r\n` pair is one terminator, so callers handle it once, at its `\n`.
-  /// Shared by [_tryParseLink], [_indexCodeSpans], and [_indexLinkTargets].
+  /// Shared by [_indexLinkBrackets], [_indexCodeSpans], and [_indexLinkTargets].
   bool? _blockBoundaryAfter(String text, int pos, int length) {
     if (text.codeUnitAt(pos) == kCarriageReturn &&
         pos + 1 < length &&
@@ -1012,28 +1016,35 @@ class TextfTokenizer {
     );
   }
 
-  /// Attempts to parse a Markdown-style link `[text](url)`.
+  /// Matches `[` and `]` for CommonMark §6.3 inline links in one linear pass
+  /// starting at [startPos], so that [_tryParseLink] is an O(1) lookup
+  /// (ADR 0013).
   ///
-  /// Returns the position after the closing parenthesis if successful,
-  /// otherwise returns null.
-  int? _tryParseLink(
-    String text,
-    int length,
-    int startPos,
-    List<TextfToken> tokens, {
+  /// Uses a stack of open `[` positions:
+  /// - Backslash escapes (`\` + ASCII punctuation) and code spans (via
+  ///   [indexedCodeSpans]) are skipped in lockstep with [tokenize].
+  /// - On `]` with a non-empty stack, the nearest `[` is popped. If `(`
+  ///   follows and [indexedLinkTargets] reports a valid target end, the link is
+  ///   recorded, the stack is cleared (innermost link wins; any enclosing `[`
+  ///   cannot form a link), and the scan jumps past the closing `)` so backticks
+  ///   inside the accepted target cannot open a code span.
+  /// - On any line terminator a link cannot cross (`!allowNewlineCrossing`, or
+  ///   a block boundary / leaving a heading line), the stack is cleared.
+  _LinkBracketIndex _indexLinkBrackets(
+    String text, {
+    required int startPos,
     required bool allowNewlineCrossing,
+    required bool startsOnBlockLine,
     required _CodeSpanIndex Function() indexedCodeSpans,
     required _LinkTargetIndex Function() indexedLinkTargets,
   }) {
-    int pos = startPos + 1; // Move past '['
-
-    // 1. Find the end of link text ']'
-    final int linkTextStart = pos;
-    int nestLevel = 0;
-    int linkTextEnd = -1;
+    final int length = text.length;
+    final links = <int, ({int linkTextEnd, int urlEnd})>{};
+    final stack = <int>[];
+    bool onBlockLine = startsOnBlockLine;
+    int pos = startPos;
 
     while (pos < length) {
-      // Inner loop for link text
       final int c = text.codeUnitAt(pos);
 
       // Fast path: letters, digits, spaces and most punctuation are none of
@@ -1043,60 +1054,72 @@ class TextfTokenizer {
         continue;
       }
 
-      if (c == kBacktick) {
+      if (c == kEscape) {
+        if (pos + 1 < length && isAsciiPunctuation(text.codeUnitAt(pos + 1))) {
+          pos += 2;
+          continue;
+        }
+      } else if (c == kBacktick) {
         // Code spans bind more tightly than link brackets (CommonMark §6.1):
         // skip a whole span, or a whole run that has no closer.
         pos = indexedCodeSpans().spanEnd(pos);
         continue;
       } else if (c == kOpenBracket) {
-        nestLevel++;
+        stack.add(pos);
       } else if (c == kCloseBracket) {
-        if (nestLevel > 0) {
-          // Links cannot contain links; the innermost one wins (CommonMark
-          // §6.3). A nested `](` whose target holds a valid CommonMark
-          // destination and optional title is an inner link, even when that
-          // target ends after this link would.
-          if (pos + 1 < length &&
-              text.codeUnitAt(pos + 1) == kOpenParen &&
-              indexedLinkTargets().targetEnd(pos + 1) != -1) {
-            return null;
-          }
-          nestLevel--;
-        } else {
-          // This is the closing bracket for our link text
-          linkTextEnd = pos;
-          // Check if followed by opening parenthesis for URL
+        if (stack.isNotEmpty) {
+          final int openPos = stack.removeLast();
           if (pos + 1 < length && text.codeUnitAt(pos + 1) == kOpenParen) {
-            break; // Found '](', proceed
-          } else {
-            return null; // Not part of a complete [text](link)
+            final int targetEnd = indexedLinkTargets().targetEnd(pos + 1);
+            if (targetEnd != -1) {
+              links[openPos] = (linkTextEnd: pos, urlEnd: targetEnd);
+              // Every remaining `[` below encloses this link and can never form
+              // a link (CommonMark §6.3, innermost link wins).
+              stack.clear();
+              // Skip the accepted link's target in lockstep with `tokenize()`.
+              pos = targetEnd + 1;
+              continue;
+            }
           }
         }
-      } else if (c == kEscape) {
-        // Skip the escaped character. A line terminator is never escaped, so
-        // the line after `\` is still checked for a block construct.
-        if (pos + 1 < length && !_isLineTerminator(text.codeUnitAt(pos + 1))) pos++;
       } else if (_isLineTerminator(c)) {
-        // Fail fast on line terminators when disallowed or when a block
-        // boundary (blank line, ATX heading, or thematic break) follows, so
-        // repeated unclosed `[` before block boundaries stay O(N).
-        if (!allowNewlineCrossing || (_blockBoundaryAfter(text, pos, length) ?? false)) {
-          return null;
+        if (!allowNewlineCrossing) {
+          stack.clear();
+        } else {
+          final bool? nextOnBlockLine = _blockBoundaryAfter(text, pos, length);
+          if (nextOnBlockLine != null) {
+            if (onBlockLine || nextOnBlockLine) {
+              stack.clear();
+            }
+            onBlockLine = nextOnBlockLine;
+          }
         }
       }
+
       pos++;
     }
 
-    if (linkTextEnd == -1 || pos + 1 >= length || text.codeUnitAt(pos + 1) != kOpenParen) {
+    return _LinkBracketIndex(links);
+  }
+
+  /// Attempts to parse a Markdown-style link `[text](url)`.
+  ///
+  /// Returns the position after the closing parenthesis if successful,
+  /// otherwise returns null.
+  int? _tryParseLink(
+    String text,
+    int startPos,
+    List<TextfToken> tokens,
+    _LinkBracketIndex linkBrackets,
+  ) {
+    final match = linkBrackets.linkAt(startPos);
+    if (match == null) {
       return null;
     }
 
-    // 2. Look up the validated CommonMark §6.3 target end `)` in O(1).
+    final (:linkTextEnd, :urlEnd) = match;
+    final int linkTextStart = startPos + 1;
     final int urlStart = linkTextEnd + 2;
-    final int urlEnd = indexedLinkTargets().targetEnd(linkTextEnd + 1);
-    if (urlEnd == -1) {
-      return null;
-    }
 
     // Successfully parsed a full link structure. Add tokens.
     tokens
@@ -1261,4 +1284,19 @@ class _LinkTargetIndex {
   /// Position of the closing `)` for the link target opening at [openParenPos],
   /// or `-1` when no valid target starts there.
   int targetEnd(int openParenPos) => _targetEnds[openParenPos] ?? -1;
+}
+
+/// Matched CommonMark §6.3 inline links `[text](target)` in one tokenized text,
+/// built by `TextfTokenizer._indexLinkBrackets` (ADR 0013).
+///
+/// Maps the position of each opening `[` that forms a valid link to the
+/// positions of its closing `]` and `)`.
+class _LinkBracketIndex {
+  const new(this._links);
+
+  final Map<int, ({int linkTextEnd, int urlEnd})> _links;
+
+  /// Link text end (`]`) and target end (`)`) for the link opening at
+  /// [openBracketPos], or `null` when no valid link starts there.
+  ({int linkTextEnd, int urlEnd})? linkAt(int openBracketPos) => _links[openBracketPos];
 }
