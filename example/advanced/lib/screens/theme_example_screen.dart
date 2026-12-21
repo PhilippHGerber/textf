@@ -1,4 +1,3 @@
-// example/lib/screens/theme_example_screen.dart
 import 'package:material_ui/material_ui.dart';
 import 'package:textf/textf.dart';
 

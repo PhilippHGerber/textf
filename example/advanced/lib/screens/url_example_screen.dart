@@ -1,4 +1,3 @@
-// example/lib/screens/url_example_screen.dart
 // ignore_for_file: no-magic-number
 
 import 'dart:async';

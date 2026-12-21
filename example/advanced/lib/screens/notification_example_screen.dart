@@ -1,4 +1,3 @@
-// example/lib/screens/notification_example_screen.dart
 // ignore_for_file: no-magic-number
 
 import 'package:material_ui/material_ui.dart';

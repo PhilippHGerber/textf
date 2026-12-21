@@ -1,4 +1,3 @@
-// example/lib/screens/home_screen.dart
 import 'package:material_ui/material_ui.dart';
 
 import 'basic_formatting_screen.dart';

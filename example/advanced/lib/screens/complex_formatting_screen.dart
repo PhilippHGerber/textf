@@ -1,4 +1,3 @@
-// example/textf_core/lib/screens/complex_formatting_screen.dart
 // ignore_for_file: no-magic-number
 
 import 'package:material_ui/material_ui.dart';
