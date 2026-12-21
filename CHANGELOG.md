@@ -4,6 +4,10 @@ All notable changes to the `textf` package will be documented in this file.
 
 ## Unreleased
 
+### Fixed
+
+* **Link bracket tokenization:** matching `[` and `]` now uses a lazy one-pass index instead of rescanning from each `[`, eliminating quadratic slowdown on inputs with many unclosed brackets in both `Textf` and `TextfEditingController`. (#19)
+
 ### Chore
 
 * **Examples:** updated for 3.0.0. The `advanced` app now links the chat and notification screens and drops its internal debug screens, the `basic` showcase covers `TextfEditingController`, `thematicBreakBuilder` and `String.textf()`, the READMEs are current, and all example packages pass DCM.
