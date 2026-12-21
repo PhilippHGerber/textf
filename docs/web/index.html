@@ -83,6 +83,62 @@
     "keywords": ["flutter", "text formatting", "markdown", "inline formatting", "flutter package", "dart package"]
   }
   </script>
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "FAQPage",
+    "mainEntity": [
+      {
+        "@type": "Question",
+        "name": "What is Textf?",
+        "acceptedAnswer": {
+          "@type": "Answer",
+          "text": "Textf is a Flutter package for markdown-like inline text formatting. The Textf widget is a drop-in replacement for Flutter's Text widget: pass it a string with markers such as **bold**, *italic* or `code` and it renders the formatted text."
+        }
+      },
+      {
+        "@type": "Question",
+        "name": "How is Textf different from a full Markdown package?",
+        "acceptedAnswer": {
+          "@type": "Answer",
+          "text": "Textf is built for short inline text such as labels, chat messages and notifications, not for documents. It parses a string in a single linear pass and renders it through a Text widget. Of the block-level syntax it supports only ATX headings and thematic breaks; lists, tables, blockquotes and raw HTML are not rendered."
+        }
+      },
+      {
+        "@type": "Question",
+        "name": "Can Textf format text live in a TextField?",
+        "acceptedAnswer": {
+          "@type": "Answer",
+          "text": "Yes. TextfEditingController is a drop-in replacement for TextEditingController that styles the formatting while the user types. Every character, markers included, stays a cursor position, so editing and selection work as in a plain text field."
+        }
+      },
+      {
+        "@type": "Question",
+        "name": "Does Textf have any dependencies?",
+        "acceptedAnswer": {
+          "@type": "Answer",
+          "text": "No. Textf depends only on the Flutter SDK and uses no third-party packages. It builds on Flutter's widgets layer, so it works with Material, Cupertino or a custom design system."
+        }
+      },
+      {
+        "@type": "Question",
+        "name": "Which formatting does Textf support?",
+        "acceptedAnswer": {
+          "@type": "Answer",
+          "text": "Bold, italic, strikethrough, underline, highlight, inline code, superscript, subscript, links and widget placeholders, plus ATX headings (# to ######) and thematic breaks (---, *** or ___) on their own line."
+        }
+      },
+      {
+        "@type": "Question",
+        "name": "How deeply can formatting be nested?",
+        "acceptedAnswer": {
+          "@type": "Answer",
+          "text": "Two levels. For example, **bold _italic_** renders italic text inside bold text. Markers nested deeper render as plain text instead of breaking the surrounding output."
+        }
+      }
+    ]
+  }
+  </script>
 
 </head>
 
@@ -102,6 +158,19 @@
       </ul>
       <p>Try the live editor and read the comprehensive documentation on this site. Please enable JavaScript to use the
         interactive Flutter web app.</p>
+      <h2>Frequently asked questions</h2>
+      <h3>What is Textf?</h3>
+      <p>Textf is a Flutter package for markdown-like inline text formatting. The Textf widget is a drop-in replacement for Flutter's Text widget: pass it a string with markers such as **bold**, *italic* or `code` and it renders the formatted text.</p>
+      <h3>How is Textf different from a full Markdown package?</h3>
+      <p>Textf is built for short inline text such as labels, chat messages and notifications, not for documents. It parses a string in a single linear pass and renders it through a Text widget. Of the block-level syntax it supports only ATX headings and thematic breaks; lists, tables, blockquotes and raw HTML are not rendered.</p>
+      <h3>Can Textf format text live in a TextField?</h3>
+      <p>Yes. TextfEditingController is a drop-in replacement for TextEditingController that styles the formatting while the user types. Every character, markers included, stays a cursor position, so editing and selection work as in a plain text field.</p>
+      <h3>Does Textf have any dependencies?</h3>
+      <p>No. Textf depends only on the Flutter SDK and uses no third-party packages. It builds on Flutter's widgets layer, so it works with Material, Cupertino or a custom design system.</p>
+      <h3>Which formatting does Textf support?</h3>
+      <p>Bold, italic, strikethrough, underline, highlight, inline code, superscript, subscript, links and widget placeholders, plus ATX headings (# to ######) and thematic breaks (---, *** or ___) on their own line.</p>
+      <h3>How deeply can formatting be nested?</h3>
+      <p>Two levels. For example, **bold _italic_** renders italic text inside bold text. Markers nested deeper render as plain text instead of breaking the surrounding output.</p>
     </div>
   </noscript>
   <!--

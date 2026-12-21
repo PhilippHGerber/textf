@@ -6,6 +6,7 @@ import 'package:textf/textf.dart';
 import '/widgets/docs_pager.dart';
 import '/widgets/section_header.dart';
 import '../../router/docs_routes.dart';
+import '../../seo/faq_entry.dart';
 
 /// Overview documentation page — what Textf is and when to use it.
 class OverviewPage extends StatelessWidget {
@@ -52,6 +53,13 @@ class OverviewPage extends StatelessWidget {
               const _ComparisonTable(),
               const SizedBox(height: 32),
               const _WhenToUse(),
+              const SizedBox(height: 32),
+              Text(
+                'Frequently asked questions',
+                style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
+              ),
+              const SizedBox(height: 12),
+              const _FaqList(),
               const SizedBox(height: 48),
               const DocsPager(current: DocsRoutes.overview),
               const SizedBox(height: 32),
@@ -480,6 +488,40 @@ class _WhenCard extends StatelessWidget {
               ),
             );
           }),
+        ],
+      ),
+    );
+  }
+}
+
+/// Visible FAQ; the same entries feed the `FAQPage` JSON-LD in `web/index.html`.
+class _FaqList extends StatelessWidget {
+  const new();
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final cs = theme.colorScheme;
+
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: cs.surfaceContainerLow,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: cs.outlineVariant.withValues(alpha: 0.5)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          for (final (i, entry) in faqEntries.indexed) ...[
+            if (i > 0) const SizedBox(height: 16),
+            Text(
+              entry.question,
+              style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.bold),
+            ),
+            const SizedBox(height: 6),
+            Text(entry.answer, style: theme.textTheme.bodyMedium),
+          ],
         ],
       ),
     );
