@@ -102,7 +102,7 @@
         "name": "How is Textf different from a full Markdown package?",
         "acceptedAnswer": {
           "@type": "Answer",
-          "text": "Textf is built for short inline text such as labels, chat messages and notifications, not for documents. It parses a string in a single linear pass and renders it through a Text widget. Of the block-level syntax it supports only ATX headings and thematic breaks; lists, tables, blockquotes and raw HTML are not rendered."
+          "text": "Textf is built for short inline text such as labels, chat messages and notifications, not for documents. It parses a string in linear time and renders it through a Text widget. Of the block-level syntax it supports only ATX headings and thematic breaks; lists, tables, blockquotes and raw HTML are not rendered."
         }
       },
       {
@@ -163,7 +163,7 @@
       <h3>What is Textf?</h3>
       <p>Textf is a Flutter package for markdown-like inline text formatting. The Textf widget is a drop-in replacement for Flutter's Text widget: pass it a string with markers such as **bold**, *italic* or `code` and it renders the formatted text.</p>
       <h3>How is Textf different from a full Markdown package?</h3>
-      <p>Textf is built for short inline text such as labels, chat messages and notifications, not for documents. It parses a string in a single linear pass and renders it through a Text widget. Of the block-level syntax it supports only ATX headings and thematic breaks; lists, tables, blockquotes and raw HTML are not rendered.</p>
+      <p>Textf is built for short inline text such as labels, chat messages and notifications, not for documents. It parses a string in linear time and renders it through a Text widget. Of the block-level syntax it supports only ATX headings and thematic breaks; lists, tables, blockquotes and raw HTML are not rendered.</p>
       <h3>Can Textf format text live in a TextField?</h3>
       <p>Yes. TextfEditingController is a drop-in replacement for TextEditingController that styles the formatting while the user types. Every character, markers included, stays a cursor position, so editing and selection work as in a plain text field.</p>
       <h3>Does Textf have any dependencies?</h3>
