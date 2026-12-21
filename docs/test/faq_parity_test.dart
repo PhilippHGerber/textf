@@ -10,7 +10,7 @@ void main() {
   final html = File('web/index.html').readAsStringSync();
 
   List<Map<String, Object?>> jsonLdBlocks() => RegExp(
-    r'<script type="application/ld\+json">(.*?)</script>',
+    r'<script type="application/ld\+json"[^>]*>(.*?)</script>',
     dotAll: true,
   ).allMatches(html).map((m) => jsonDecode(m.group(1) ?? '') as Map<String, Object?>).toList();
 
