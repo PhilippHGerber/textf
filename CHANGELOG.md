@@ -2,6 +2,12 @@
 
 All notable changes to the `textf` package will be documented in this file.
 
+## Unreleased
+
+### Chore
+
+* **Examples:** updated for 3.0.0. The `advanced` app now links the chat and notification screens and drops its internal debug screens, the `basic` showcase covers `TextfEditingController`, `thematicBreakBuilder` and `String.textf()`, the READMEs are current, and all example packages pass DCM.
+
 ## 3.0.0
 
 Inline parsing now follows CommonMark for emphasis, code spans, links and escapes, so some strings render differently. `TextfEditingController` and `stripFormatting` follow the same rules; the controller still shows the full source and never pairs markers across line breaks.
@@ -43,6 +49,7 @@ Check your strings and `TextfOptions` for these patterns:
 ### Fixed
 
 * **Link text:** a link no longer contains another link, a heading or a rule. In `[foo [bar](/uri)](/uri)` only `bar` is a link, and `[# a](u)` keeps the literal text `# a`. (#17, thanks @babyakd for #20)
+* **Superscript and subscript next to punctuation:** a single `^` or `~` now pairs around punctuation and symbols: `x^-1^`, `Claim^(1)^` and `Task~✅~` format. `~~` still follows the punctuation rule.
 
 ## 2.1.0
 
